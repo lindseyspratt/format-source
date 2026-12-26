@@ -35,7 +35,7 @@
 	]).
 
 	:- uses(fp_lex, [lex_file/2]).
-	:- uses(fpu_output_position, [initialize_output_position_info/0, fp_nl/0, writeseqnl/1]).
+	:- uses(fpu_output_position, [clear_output_position/0, initialize_output_position_info/0, fp_nl/0, writeseqnl/1]).
 	:- uses(os, [copy_file/2, delete_file/1]).
 
 	/*------------------------------------------------------------------*/
@@ -43,20 +43,22 @@
 	format_prolog(Source, Output) :-
 		lex_file(Source, Tokens),
 		!,
-		%current_output(Old),
-		%tellx('temp.pl'),
+		current_output(Old),
+		tellx('temp.pl'),
 		(	format_prolog1(full, Tokens)
-		->	%tellx(Old),
+		->	toldx,
 			copy_file('temp.pl', Output),
 			delete_file('temp.pl')
 		;	writeseqnl(['Unable to fully parse "', Source, '" . Partial formatting in `temp.pl` follows:']),
-			%toldx,
-			%tellx('partial.pl'),
-			format_prolog1(partial, Tokens) %,
-			%tellx(Old)
-		).
+			toldx,
+			tellx('partial.pl'),
+			format_prolog1(partial, Tokens),
+			toldx
+		),
+		set_output(Old).
 
 	format_prolog1(Mode, Tokens) :-
+		clear_output_position,
 		initialize_output_position_info,
 		format_clause_groups(Mode, Tokens).
 

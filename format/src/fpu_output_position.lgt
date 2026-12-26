@@ -33,6 +33,20 @@
 		comment is 'Initialize output position.'
 	]).
 
+	:- public(fp_write/1).
+	:- mode(fp_write(+term), one).
+	:- info(fp_write/1, [
+		comment is 'Write `Term` on the current output stream and update the current output position.',
+		argnames is ['Term']
+	]).
+
+	:- public(fp_writenl/1).
+	:- mode(fp_writenl(+term), one).
+	:- info(fp_writenl/1, [
+		comment is 'Write `Term` followed by a newline on the current output stream and update the current output position.',
+		argnames is ['Term']
+	]).
+
 	:- public(fp_nl/0).
 	:- mode(fp_nl, one).
 	:- info(fp_nl/0, [
@@ -46,11 +60,32 @@
 		argnames is ['Stream']
 	]).
 
+	:- public(fp_tab/1).
+	:- mode(fp_tab(+integer), one).
+	:- info(fp_tab/1, [
+		comment is 'Write ``Tab`` spaces on the current output stream and update the output position.',
+		argnames is ['Tab']
+	]).
+
 	:- public(pos/1).
 	:- mode(pos(-integer), one).
 	:- info(pos/1, [
 		comment is 'Pads (by writing zero or more spaces) the current output position to ``Pos``, writing a newline before padding if ``Pos`` is less than the current output position.',
 		argnames is ['Pos']
+	]).
+
+	:- public(pos/2).
+	:- mode(pos(+integer, -term), one).
+	:- info(pos/2, [
+		comment is 'Pads (by writing zero or more spaces) the current output position to ``Pos``, writing a newline before padding if ``Pos`` is less than the current output position. The ``Newline`` argument is bound to ``yes`` if a newline was output, ``no`` otherwise.',
+		argnames is ['Pos', 'Newline']
+	]).
+
+	:- public(adjusted_pos/2).
+	:- mode(adjusted_pos(+integer, -integer), one).
+	:- info(adjusted_pos/2, [
+		comment is 'Calculates ``ColumnOut`` based on the current output position.',
+		argnames is ['ColumnIn', 'ColumnOut']
 	]).
 
 	:- public(adjusted_pos/3).
@@ -81,11 +116,13 @@
 		argnames is ['List']
 	]).
 
+	:- public(clear_output_position/0).
+
 	:- private(known_current_position_/2).
 	:- dynamic(known_current_position_/2).
 
-	:- private(known_line_count_/3).
-	:- dynamic(known_line_count_/3).
+	clear_output_position :-
+		retractall(known_current_position_(_, _)).
 
 	/*------------------------------------------------------------------*/
 
@@ -190,9 +227,7 @@
 	/*------------------------------------------------------------------*/
 
 	initialize_output_position_info :-
-		reset_current_position(_),
-		% retractall(known_position_(_, _, _, _)),
-		retractall(known_line_count_(_, _, _)).
+		reset_current_position.
 
 
 	/*------------------------------------------------------------------*/
@@ -239,14 +274,7 @@
 
 	current_line(Line) :-
 		current_output(Stream),
-		stream_line_count(Stream, Line).
-
-
-	/*------------------------------------------------------------------*/
-
-/*	current_output(C) :-
-		telling(C).
-*/
+		{line_count(Stream, Line)}.
 
 
 	/*------------------------------------------------------------------*/
@@ -256,43 +284,6 @@
 
 
 	/*------------------------------------------------------------------*/
-
-	stream_line_count(C, Line) :-
-		stream_property(C, position(OriginalPosition)), % cursor(C, OriginalPosition, OriginalPosition),
-		(	known_line_count_(C, KnownPosition, KnownCount)
-		->	true
-		;	KnownPosition = 1,
-			KnownCount = 1
-		),
-		set_stream_position(C, position(KnownPosition)), % cursor(C, KnownPosition, KnownPosition),
-		stream_line_count(C, OriginalPosition, KnownCount, Line),
-		replace_line_count(C, OriginalPosition, Line),
-		set_stream_position(C, position(OriginalPosition)). % cursor(C, OriginalPosition, OriginalPosition).
-
-	stream_line_count(C, OriginalPosition, CountIn, CountOut) :-
-		(	skip(C, 0'\n)
-		->	stream_property(C, position(CurrentPosition)), % cursor(C, CurrentPosition, CurrentPosition),
-			(	CurrentPosition > OriginalPosition
-			->	CountIn = CountOut
-			;	CountNext is CountIn + 1,
-				stream_line_count(C, OriginalPosition, CountNext, CountOut)
-			)
-		;	CountIn = CountOut
-		).
-
-
-	/*------------------------------------------------------------------*/
-
-	replace_line_count(C, Pos, Line) :-
-		ignore(retract(known_line_count_(C, _, _))),
-		assertz(known_line_count_(C, Pos, Line)).
-	
-	skip(Stream, Code) :-
-		get_code(Stream, Check),
-		(	(Code = Check; Check = -1)
-		->	true
-		;	skip(Stream, Code)
-		).
 
 	writeseqnl([]) :- nl.
 	writeseqnl([H|T]) :-

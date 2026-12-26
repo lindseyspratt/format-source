@@ -34,7 +34,6 @@
 		argnames is ['Tree', 'Tokens', 'Remainder']
 	]).
 	
-	:- uses(fp_whitespace_handling, [wlsDCTG/3]).
 	:- uses(fp_comment_body, [comment_startDCTG/5, comment_endDCTG/4, comment_body_wlsDCTG/4]).
 	:- uses(fp_repeated_characters, [repeated_charactersDCTG/3]).
 
@@ -45,7 +44,7 @@
 
 	trivial_comment ::=
 		comment_start(_, End),
-		wls,
+		comment_body_wls(End),
 		trivial_comment_body(End),
 		!.
 

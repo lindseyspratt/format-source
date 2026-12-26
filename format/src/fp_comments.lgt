@@ -27,7 +27,7 @@
 		argnames is ['Tree', 'Tokens', 'Remainder']
 	]).
 
-	:- uses(fpu_output_position, [fp_write/1]).
+	:- uses(fpu_output_position, [current_column/1, fp_write/1]).
 	:- uses(fp_whitespace_handling, [wlsDCTG/3]).
 	:- uses(fp_comment, [commentDCTG/3]).
 	:- uses(fp_trivial_comment, [trivial_commentDCTG/3]).
@@ -52,7 +52,8 @@
 		comments ^^ L
 		<:> display(Col) ::-
 			C ^^ display(Col),
-			fp_write(' '),
+			current_column(NextCol),
+			(NextCol =:= 1 -> true; fp_write(' ')),
 			L ^^ display(Col).
 	comments_no_ws ::=
 		[]

@@ -164,4 +164,8 @@
 		;	member(13, Codes)
 		}.
 
+	% Only a line comment can end at EOF. An empty DCTG production
+	% would also match in the middle of the token list.
+	comment_endDCTG(nl, node(comment_end(nl), [], true), [], []).
+
 :- end_object.

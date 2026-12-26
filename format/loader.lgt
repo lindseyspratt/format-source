@@ -23,6 +23,7 @@
 	logtalk_load(format(loader)),
 	logtalk_load(os(loader)),
 	logtalk_load('../../dctg-logtalk/loader'),
+	logtalk_load('../../dctg-logtalk/src/dctg_operators'),
 	logtalk_load([
 		'../lex/loader'
 	], [

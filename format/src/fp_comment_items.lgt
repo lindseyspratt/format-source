@@ -44,7 +44,7 @@
 
 	:- uses(fp_format_directives, [format_directiveDCTG/3]).
 	:- uses(fp_whitespace_handling, [blank_linesDCTG/3, nnl_wlsDCTG/3]).
-	:- uses(fpu_output_position, [adjusted_pos/3]).
+	:- uses(fpu_output_position, [adjusted_pos/3, fp_nl/0]).
 	:- uses(fpu_display_item, [display_item/2]).
 
 	^^(A, B) :- ::eval(A, B).
@@ -64,16 +64,14 @@
 
 	nls_item ::=
 		{[NL] = "\n"},
-		
 		[w([NL|_])],
-		nls_blank_lines(NewLine, Adjust),
+		nls_blank_lines ^^ Lines,
 		nnl_wls,
 		[Item],
 		{Item \= w(_)},
 		!
 	 <:> display(Col) ::-
-			NewLine,
-			adjusted_pos(Col, Adjust, Ncol),
+			Lines ^^ indent(Col, Ncol),
 			display_item(Ncol, Item).
 
 	nls_item ::=
@@ -85,18 +83,18 @@
 
 	/*------------------------------------------------------------------*/
 
-	nls_blank_lines(NewLine, Adjust) ::=
+	nls_blank_lines ::=
 		blank_lines,
-		!,
-		{NewLine = fp_nl,
-		 Adjust = 5
-		}.
+		!
+	 <:> indent(Col, Ncol) ::-
+			fp_nl,
+			fp_nl,
+			adjusted_pos(Col, 5, Ncol).
 
-	nls_blank_lines(NewLine, Adjust) ::=
-		[],
-		{	NewLine = true,
-			Adjust = 1
-		}.
+	nls_blank_lines ::=
+		[]
+	 <:> indent(Col, Ncol) ::-
+			adjusted_pos(Col, 1, Ncol).
 
 
 

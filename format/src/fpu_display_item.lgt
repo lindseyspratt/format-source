@@ -34,8 +34,22 @@
 		argnames is ['Indent', 'Item']
 	]).
 
+	:- public(display_line_comment/2).
+	:- mode(display_line_comment(+integer, +list), one).
+	:- info(display_line_comment/2, [
+		comment is 'Write a percent comment without wrapping its contents onto an uncommented line.',
+		argnames is ['Indent', 'Items']
+	]).
+
 	:- uses(fpu_output_position, [fp_nl/0, fp_write/1, pos/2, adjusted_pos/2]).
 	:- uses(fpu_string, [left_trim/3]).
+	:- uses(list, [member/2]).
+
+	display_line_comment(Col, Items) :-
+		pos(Col, _),
+		fp_write('%'),
+		forall(member(Item, Items), display_item1(Item, no)),
+		fp_nl.
 	
 	display_item_list([], _).
 

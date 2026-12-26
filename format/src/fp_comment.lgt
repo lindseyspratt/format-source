@@ -34,23 +34,43 @@
 		argnames is ['Tree', 'Tokens', 'Remainder']
 	]).
 	
-	:- uses(list, [member/2]).
 	:- uses(fpu_display, [display_comment/3]).
-	:- uses(fp_whitespace_handling, [wlsDCTG/3]).
-	:- uses(fp_comment_body, [comment_bodyDCTG/4, comment_startDCTG/5]).
+	:- uses(fpu_display_item, [display_line_comment/2]).
+	:- uses(fp_comment_body, [comment_bodyDCTG/4, comment_startDCTG/5, comment_endDCTG/4, comment_body_wlsDCTG/4]).
+	:- uses(list, [memberchk/2]).
 
 	/*------------------------------------------------------------------*/
 	/* A comment has one of two forms, as indicated by comment_start.  It 
 	   either begins with a / * and ends with a * / or it begins with a % 
-	   and ends with a newline.
+	   and ends with a newline or the end of the file.
 	   */
+
+	% Block delimiters in a line comment must stay literal, even past
+	% the right margin. Keep the original tokens through the end of line.
+	comment ::=
+		comment_start(_, nl),
+		line_items(Items),
+		{	memberchk(t("*/"), Items)
+		;	memberchk(t("/*"), Items)
+		},
+		!
+	 <:> display(Col) ::-
+			display_line_comment(Col, Items).
 
 	comment ::=
 		comment_start(Start, End),
-		wls,
+		comment_body_wls(End),
 		!,
 		comment_body(End) ^^ B
 	 <:> display(Col) ::-
 			display_comment(Col, Start, B).
+
+	line_items([]) ::=
+		comment_end(nl),
+		!.
+
+	line_items([Item|Items]) ::=
+		[Item],
+		line_items(Items).
 
 :- end_object.
