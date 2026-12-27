@@ -5,7 +5,7 @@
 
 	:- uses(timeout, [call_with_timeout/2]).
 	:- uses(fp_lex, [lex//1]).
-	:- uses(fpu_output_position, [clear_output_position/0, current_column/1, fp_write/2, fp_tab/2]).
+	:- uses(fpu_output_position, [clear_output_position/0, current_column/1, fp_write/2, fp_writenl/2, fp_nl/1, fp_tab/2, pos/1]).
 	:- uses(fpu_node_evaluation, [read_op/3, read_operator_class/3, retract_read_info/0]).
 
 	test(leading_comment, true(Clauses == [(bar :- baz), (bar :- quux)])) :-
@@ -134,6 +134,37 @@
 	test(fresh_stream_tab, true(Column == 3)) :-
 		capture(Stream, fp_tab(Stream, 2), '  ', Column).
 
+	test(alias_write_shares_column, true(Column == 4)) :-
+		capture(Stream, [alias(format_test_output)], (
+			fp_write(Stream, a),
+			fp_write(format_test_output, bc)
+		), abc, Column).
+
+	test(alias_tab_shares_column, true(Column == 5)) :-
+		capture(Stream, [alias(format_test_output)], (
+			fp_write(Stream, a),
+			fp_tab(format_test_output, 2),
+			fp_write(Stream, b)
+		), 'a  b', Column).
+
+	test(alias_writenl_resets_before_padding, true(Column == 3)) :-
+		capture(Stream, [alias(format_test_output)], (
+			set_output(Stream),
+			fp_write(Stream, abc),
+			fp_writenl(format_test_output, foo(bar)),
+			pos(2),
+			fp_write(Stream, x)
+		), 'abcfoo(bar)\n x', Column).
+
+	test(alias_newline_resets_column, true(Column == 1)) :-
+		capture(Stream, [alias(format_test_output)], (
+			current_output(Old),
+			fp_write(Stream, abc),
+			fp_nl(format_test_output),
+			current_output(After),
+			After == Old
+		), 'abc\n', Column).
+
 	test(write_compound, true(Column == 9)) :-
 		capture(Stream, fp_write(Stream, foo(bar)), 'foo(bar)', Column).
 
@@ -175,13 +206,17 @@
 		sub_atom(Partial, _, _, _, 'a unknown_operator b.').
 
 	:- meta_predicate(capture(*, 0, *, *)).
+	:- meta_predicate(capture(*, *, 0, *, *)).
 
 	capture(Stream, Goal, Expected, Column) :-
+		capture(Stream, [], Goal, Expected, Column).
+
+	capture(Stream, Options, Goal, Expected, Column) :-
 		in_test_directory((
 			clear_output_position,
 			current_output(Old),
 			setup_call_cleanup(
-				open('capture.txt', write, Stream),
+				open('capture.txt', write, Stream, Options),
 				(once(Goal), set_output(Stream), current_column(Column)),
 				(set_output(Old), close(Stream), clear_output_position)
 			),

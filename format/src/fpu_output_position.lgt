@@ -41,10 +41,10 @@
 	]).
 
 	:- public(fp_write/2).
-	:- mode(fp_write(+stream, +term), one).
+	:- mode(fp_write(+stream_or_alias, +term), one).
 	:- info(fp_write/2, [
-		comment is 'Write `Term` on `Stream` and update the current output position.',
-		argnames is ['Stream', 'Term']
+		comment is 'Write ``Term`` on ``StreamOrAlias`` and update its output position.',
+		argnames is ['StreamOrAlias', 'Term']
 	]).
 
 	:- public(fp_writenl/1).
@@ -54,6 +54,13 @@
 		argnames is ['Term']
 	]).
 
+	:- public(fp_writenl/2).
+	:- mode(fp_writenl(+stream_or_alias, +term), one).
+	:- info(fp_writenl/2, [
+		comment is 'Write ``Term`` followed by a newline on ``StreamOrAlias`` and reset its output column.',
+		argnames is ['StreamOrAlias', 'Term']
+	]).
+
 	:- public(fp_nl/0).
 	:- mode(fp_nl, one).
 	:- info(fp_nl/0, [
@@ -61,10 +68,10 @@
 	]).
 
 	:- public(fp_nl/1).
-	:- mode(fp_nl(+stream), one).
+	:- mode(fp_nl(+stream_or_alias), one).
 	:- info(fp_nl/1, [
-		comment is 'Write a newline on `Stream` and update the current output position.',
-		argnames is ['Stream']
+		comment is 'Write a newline on ``StreamOrAlias`` and reset its output column.',
+		argnames is ['StreamOrAlias']
 	]).
 
 	:- public(fp_tab/1).
@@ -75,10 +82,10 @@
 	]).
 
 	:- public(fp_tab/2).
-	:- mode(fp_tab(+stream, +integer), one).
+	:- mode(fp_tab(+stream_or_alias, +integer), one).
 	:- info(fp_tab/2, [
-		comment is 'Write ``Tab`` spaces on ``Stream`` and update the output position.',
-		argnames is ['Stream', 'Tab']
+		comment is 'Write ``Tab`` spaces on ``StreamOrAlias`` and update its output position.',
+		argnames is ['StreamOrAlias', 'Tab']
 	]).
 
 	:- public(pos/1).
@@ -138,13 +145,21 @@
 	clear_output_position :-
 		retractall(known_current_position_(_, _)).
 
+	% Use the same position record for an alias and its stream handle.
+	output_stream(StreamOrAlias, Stream) :-
+		(	atom(StreamOrAlias), stream_property(Handle, alias(StreamOrAlias))
+		->	Stream = Handle
+		;	Stream = StreamOrAlias
+		).
+
 	/*------------------------------------------------------------------*/
 
 	fp_write(Symbol) :-
 		current_output(Channel),
 		fp_write(Channel, Symbol).
 
-	fp_write(Channel, Term) :-
+	fp_write(StreamOrAlias, Term) :-
+		output_stream(StreamOrAlias, Channel),
 		% Measure exactly the text we write. Most formatter tokens are atoms.
 		(	atom(Term)
 		->	Text = Term
@@ -171,7 +186,8 @@
 		current_output(Channel),
 		fp_writenl(Channel, Symbol).
 
-	fp_writenl(Channel, Symbol) :-
+	fp_writenl(StreamOrAlias, Symbol) :-
+		output_stream(StreamOrAlias, Channel),
 		write(Channel, Symbol), nl(Channel),
 		reset_current_position(Channel).
 
@@ -182,7 +198,8 @@
 		current_output(Channel),
 		fp_tab(Channel, Count).
 
-	fp_tab(Channel, Count) :-
+	fp_tab(StreamOrAlias, Count) :-
+		output_stream(StreamOrAlias, Channel),
 		tab(Channel, Count),
 		known_current_position(Channel, Column),
 		NextColumn is Column + Count,
@@ -201,7 +218,8 @@
 	fp_nl :-  current_output(Channel),
 		fp_nl(Channel).
 
-	fp_nl(Channel) :-
+	fp_nl(StreamOrAlias) :-
+		output_stream(StreamOrAlias, Channel),
 		nl(Channel),
 		reset_current_position(Channel).
 
