@@ -56,7 +56,7 @@
 		},
 		[C1,C2],
 		!,
-		{	ModeIn = code
+		{	ModeIn == code
 		->	ModeOut = comment("*/")
 		;	ModeOut = ModeIn
 		}.
@@ -66,7 +66,7 @@
 		},
 		[C],
 		!,
-		{	ModeIn = code
+		{	ModeIn == code
 		->	ModeOut = comment("\n")
 		;	ModeOut = ModeIn
 		}.

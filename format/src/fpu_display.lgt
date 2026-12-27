@@ -87,12 +87,12 @@
 
 	display_comment_end(StartLine, Col, End) :-
 		current_line(L2),
-		(	(StartLine =:= L2; End = nl)
+		(	(StartLine =:= L2; End == nl)
 		->	adjusted_pos(Col, 1, NextCol)
 		;	NextCol = Col
 		),
 		pos(NextCol),
-		(	End = nl
+		(	End == nl
 		->	fp_nl
 		;	display_item(NextCol, End),
 			fp_tab(1)
@@ -111,7 +111,7 @@
 			%user_display_infix_term(Class, Col, Op, Ct, Cr, T)
 			% -> true
 			%;
-			Class = neck
+			Class == neck
 			->	adjusted_pos(Col, 1, Ncol1),
 				Op ^^ display(Ncol1),
 				adjusted_pos(Col, 1, Ncol2),
@@ -120,8 +120,8 @@
 				pos(Ncol3),
 				Cr ^^ display(Ncol3),
 				T ^^ display(Ncol3)
-			;	(	Class = conjunction
-				;	Class = disjunction(2)
+			;	(	Class == conjunction
+				;	Class == disjunction(2)
 				)
 			->	% A word operator must stay separate from its left operand.
 				(Opf == (',') -> Gap = 0; Gap = 1),
@@ -131,14 +131,14 @@
 				Ct ^^ display(Ncol2),
 				Cr ^^ display(Col),
 				T ^^ display(Col)
-			;	Class = disjunction(1)
+			;	Class == disjunction(1)
 			-> pos(Col),
 				Op ^^ display(Col),
 				adjusted_pos(Col, 1, Ncol1),
 				Ct ^^ display(Ncol1),
 				Cr ^^ display(Col),
 				T ^^ display(Col)
-			;	Class = dependent_clause
+			;	Class == dependent_clause
 			->	Ncol1 is Col + ClassIndent,
 				pos(Ncol1),
 				Op ^^ display(Ncol1),
@@ -146,7 +146,7 @@
 				Ct ^^ display(Ncol2),
 				Cr ^^ display(Ncol2),
 				T ^^ display(Ncol2)
-			;	Class = general
+			;	Class == general
 			->	adjusted_pos(Col, 1, Ncol1),
 				Op ^^ display(Ncol1),
 				adjusted_pos(Col, 1, Ncol2),

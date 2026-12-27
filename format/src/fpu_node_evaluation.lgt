@@ -126,12 +126,12 @@
 
 	eval_goal(Goal) :-
 		Goal ^^ functor(Functor),
-		(	Functor = (',')
+		(	Functor == (',')
 			/* conjunction */
 		->	eval_conj(Goal)
-		;	Functor = op
+		;	Functor == op
 		->	eval_op(Goal)
-		;	Functor = opclass
+		;	Functor == opclass
 		->	eval_opclass(Goal)
 		;	true
 		).

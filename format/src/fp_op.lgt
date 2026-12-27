@@ -44,7 +44,7 @@
 		op_token( [], Ocs),
 		{	atom_codes(Op, Ocs),
 			known_op(Prec, Associativity, Op, Context),
-			(	Ocs = ":-"
+			(	Ocs == ":-"
 			->	Functor = '*NECK*'
 			;	Functor = Op
 			),

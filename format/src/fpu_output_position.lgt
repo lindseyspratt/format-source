@@ -89,7 +89,7 @@
 	]).
 
 	:- public(pos/1).
-	:- mode(pos(-integer), one).
+	:- mode(pos(+integer), one).
 	:- info(pos/1, [
 		comment is 'Pads (by writing zero or more spaces) the current output position to ``Pos``, writing a newline before padding if ``Pos`` is less than the current output position.',
 		argnames is ['Pos']

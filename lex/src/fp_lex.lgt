@@ -66,11 +66,11 @@
 		open(File, read, S),
 		listify(Source, S),
 		close(S),
-		lex(Token_list, Source, []).
+		phrase(lex(Token_list), Source, []).
 
 	listify(L, S) :-
 		get_code(S, H),
-		(	H = -1
+		(	H == -1
 		->	L = []
 		;	L = [H|T],
 			listify(T, S)
