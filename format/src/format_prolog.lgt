@@ -28,14 +28,17 @@
 	]).
 
 	:- public(format_prolog/2).
-	:- mode(format_prolog(+file, +file), one).
+	:- mode(format_prolog(+file, +file), zero_or_one).
 	:- info(format_prolog/2, [
-		comment is 'Format ``Source`` file Prolog program to create ``Output`` file.',
+		comment is 'Format ``Source`` into ``Output``. On a partial parse, write ``partial.pl`` and fail.',
 		argnames is ['Source', 'Output']
 	]).
 
 	:- uses(fp_lex, [lex_file/2]).
-	:- uses(fpu_output_position, [clear_output_position/0, initialize_output_position_info/0, fp_nl/0, writeseqnl/1]).
+	:- uses(fpu_output_position, [clear_output_position/0, initialize_output_position_info/0, fp_nl/0]).
+	:- uses(fpu_node_evaluation, [retract_read_info/0]).
+	:- uses(format, [format/3]).
+	:- uses(user, [setup_call_cleanup/3]).
 	:- uses(os, [copy_file/2, delete_file/1]).
 
 	/*------------------------------------------------------------------*/
@@ -43,24 +46,26 @@
 	format_prolog(Source, Output) :-
 		lex_file(Source, Tokens),
 		!,
-		current_output(Old),
-		tellx('temp.pl'),
-		(	format_prolog1(full, Tokens)
-		->	toldx,
-			copy_file('temp.pl', Output),
+		(	format_to_file('temp.pl', full, Tokens)
+		->	copy_file('temp.pl', Output),
 			delete_file('temp.pl')
-		;	writeseqnl(['Unable to fully parse "', Source, '" . Partial formatting in `temp.pl` follows:']),
-			toldx,
-			tellx('partial.pl'),
-			format_prolog1(partial, Tokens),
-			toldx
-		),
-		set_output(Old).
+		;	format_to_file('partial.pl', partial, Tokens),
+			format(user_error, 'Unable to fully parse "~w". Partial formatting is in "partial.pl".~n', [Source]),
+			fail
+		).
 
-	format_prolog1(Mode, Tokens) :-
-		clear_output_position,
-		initialize_output_position_info,
-		format_clause_groups(Mode, Tokens).
+	format_to_file(File, Mode, Tokens) :-
+		current_output(Old),
+		setup_call_cleanup(
+			open(File, write, Stream),
+			(	set_output(Stream),
+				clear_output_position,
+				initialize_output_position_info,
+				retract_read_info,
+				format_clause_groups(Mode, Tokens)
+			),
+			(set_output(Old), close(Stream))
+		).
 
 	/*------------------------------------------------------------------*/
 
@@ -76,14 +81,5 @@
 		fp_nl,
 		fp_comments::evaluate(Tokens, 1),
 		!.
-
-	tellx(File) :-
-		open(File, write, S),
-		set_output(S).
-
-	toldx :-
-		current_output(S),
-		set_output(user_output),
-		close(S).
 
 :- end_object.

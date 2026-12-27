@@ -34,6 +34,13 @@
 		argnames is ['Indent', 'Item']
 	]).
 
+	:- public(display_item_list/2).
+	:- mode(display_item_list(+list, +integer), one).
+	:- info(display_item_list/2, [
+		comment is 'Display ``Items`` with left padding of ``Indent``.',
+		argnames is ['Items', 'Indent']
+	]).
+
 	:- public(display_line_comment/2).
 	:- mode(display_line_comment(+integer, +list), one).
 	:- info(display_line_comment/2, [

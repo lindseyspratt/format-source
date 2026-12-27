@@ -67,12 +67,11 @@
 		[w([NL|_])],
 		nls_blank_lines ^^ Lines,
 		nnl_wls,
-		[Item],
-		{Item \= w(_)},
+		nls_item ^^ Item,
 		!
 	 <:> display(Col) ::-
 			Lines ^^ indent(Col, Ncol),
-			display_item(Ncol, Item).
+			Item ^^ display(Ncol).
 
 	nls_item ::=
 		[Item]

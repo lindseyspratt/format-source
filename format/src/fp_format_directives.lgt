@@ -43,15 +43,17 @@
 	]).
 
 	:- public(format_directiveDCTG/3).
-	:- mode(format_directiveDCTG(-term, +list, -list), one).
+	:- mode(format_directiveDCTG(-term, +list, -list), zero_or_one).
 	:- info(format_directiveDCTG/3, [
 		comment is 'Parse ``Tokens`` as a Prolog format directive to create the annotated abstract syntax tree ``Tree``.',
 		argnames is ['Tree', 'Tokens', 'Remainder']
 	]).
 
-	:- uses(fpu_output_position, [adjusted_pos/3, fp_write/1]).
-%	:- uses(fpu_node_evaluation, [eval_goal/1]).
-%	:- uses(fp_whitespace_handling, [wlsDCTG/3]).
+	:- uses(fpu_output_position, [adjusted_pos/2, pos/1, fp_write/1]).
+	:- uses(fpu_node_evaluation, [eval_goal/1]).
+	:- uses(fp_whitespace_handling, [nnl_wlsDCTG/3]).
+	:- uses(fp_named_characters, [lparenDCTG/3, rparenDCTG/3, commaDCTG/3]).
+	:- uses(list, [memberchk/2]).
 	
 	^^(A, B) :- ::eval(A, B).
 	
@@ -79,18 +81,57 @@
 
 	/*------------------------------------------------------------------*/
 
-/*	format_directive ::=
+	format_directive ::=
 		format_key ^^ K,
-		wls,
-		term_expression(clause, 0, '=<') ^^ T,
+		nnl_wls,
+		declaration ^^ Goal,
+		nnl_wls,
 		[t("$")],
-		{eval_goal(T)}
+		{eval_goal(Goal)}
 	 <:> display(Col) ::-
+			adjusted_pos(Col, Start),
+			pos(Start),
 			K ^^ display,
-			adjusted_pos(Col, 1, Ncol),
-			T ^^ display(Ncol),
+			Goal ^^ display,
 			fp_write('$').
-*/
+
+	% Only these two declarations are meaningful inside a comment. Parse
+	% and print them on one line, even when they exceed the right margin.
+	declaration ::=
+		[t(Codes)],
+		{	atom_codes(Name, Codes),
+			memberchk(Name, [op, opclass])
+		},
+		lparen,
+		argument(A) ^^ First, comma,
+		argument(B) ^^ Second, comma,
+		last_argument(Name, C) ^^ Third,
+		rparen,
+		{Term =.. [Name, A, B, C]}
+	 <:> (functor(Name)),
+		 (args([First, Second, Third])),
+		 (display ::- fp_write(Term)).
+
+	% The two disjunction layouts are the only compound class names.
+	last_argument(opclass, disjunction(N)) ::=
+		nnl_wls,
+		[t("disjunction")], lparen, argument(Variant), rparen,
+		{	(Variant == '1' -> N = 1; Variant == '2', N = 2) },
+		nnl_wls
+	 <:> functor(disjunction(N)).
+
+	last_argument(_, Atom) ::=
+		argument(Atom)
+	 <:> functor(Atom).
+
+	argument(Atom) ::=
+		nnl_wls,
+		[t(Codes)],
+		{	atom_codes(Atom, Codes),
+			\+ memberchk(Atom, ['/*', '*/', '%', '$'])
+		},
+		nnl_wls
+	 <:> functor(Atom).
 
 
 	/*------------------------------------------------------------------*/

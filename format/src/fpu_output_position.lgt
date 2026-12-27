@@ -40,6 +40,13 @@
 		argnames is ['Term']
 	]).
 
+	:- public(fp_write/2).
+	:- mode(fp_write(+stream, +term), one).
+	:- info(fp_write/2, [
+		comment is 'Write `Term` on `Stream` and update the current output position.',
+		argnames is ['Stream', 'Term']
+	]).
+
 	:- public(fp_writenl/1).
 	:- mode(fp_writenl(+term), one).
 	:- info(fp_writenl/1, [
@@ -65,6 +72,13 @@
 	:- info(fp_tab/1, [
 		comment is 'Write ``Tab`` spaces on the current output stream and update the output position.',
 		argnames is ['Tab']
+	]).
+
+	:- public(fp_tab/2).
+	:- mode(fp_tab(+stream, +integer), one).
+	:- info(fp_tab/2, [
+		comment is 'Write ``Tab`` spaces on ``Stream`` and update the output position.',
+		argnames is ['Stream', 'Tab']
 	]).
 
 	:- public(pos/1).
@@ -130,27 +144,25 @@
 		current_output(Channel),
 		fp_write(Channel, Symbol).
 
-	fp_write(Channel, Symbol) :-
-		write(Channel, Symbol),
-		atom_codes(Symbol, Codes),
-		length_after_newline(Codes, Length, NewLine),
-		(	NewLine = no
-		->	true
-		;	reset_current_position(Channel)
+	fp_write(Channel, Term) :-
+		% Measure exactly the text we write. Most formatter tokens are atoms.
+		(	atom(Term)
+		->	Text = Term
+		;	{format(atom(Text), '~w', [Term])}
 		),
-		adjust_current_position(Channel, Length).
+		atom_codes(Text, Codes),
+		known_current_position(Channel, Column),
+		column_after_write(Codes, Column, NextColumn),
+		write(Channel, Text),
+		set_current_position(Channel, NextColumn).
 
-	length_after_newline(Codes, Length, NewLine) :-
-		length_after_newline(Codes, 0, Length, NewLine).
-
-	length_after_newline([], Length, Length, _).
-	length_after_newline([C|OCs], LIn, LOut, NewLine) :-
-		(	[C] = "\n"
-		->	LNext = 0,
-			NewLine = yes
-		;	LNext is LIn + 1
+	column_after_write([], Column, Column).
+	column_after_write([Code|Codes], Column, Final) :-
+		(	Code =:= 10
+		->	Next = 1
+		;	Next is Column + 1
 		),
-		length_after_newline(OCs, LNext, LOut, NewLine).
+		column_after_write(Codes, Next, Final).
 
 
 	/*------------------------------------------------------------------*/
@@ -172,14 +184,16 @@
 
 	fp_tab(Channel, Count) :-
 		tab(Channel, Count),
-		adjust_current_position(Channel, Count).
+		known_current_position(Channel, Column),
+		NextColumn is Column + Count,
+		set_current_position(Channel, NextColumn).
 
+	tab(_, 0) :- !.
 	tab(Channel, N) :-
 		N > 0,
-		write(' '),
+		write(Channel, ' '),
 		K is N - 1,
 		tab(Channel, K).
-	tab(_Channel, 0).
 
 
 	/*------------------------------------------------------------------*/
@@ -203,13 +217,9 @@
 
 	/*------------------------------------------------------------------*/
 
-	adjust_current_position(Channel, Change) :-
-		(	retract(known_current_position_(Channel, OldPosition))
-		->	NewPosition is OldPosition + Change,
-			assertz(known_current_position_(Channel, NewPosition))
-		;	logtalk::print_message(warning, format_prolog, 'adjust_current_position: no recorded position.'),
-			assertz(known_current_position_(Channel, Change))
-		).
+	set_current_position(Channel, Position) :-
+		retractall(known_current_position_(Channel, _)),
+		assertz(known_current_position_(Channel, Position)).
 
 
 	/*------------------------------------------------------------------*/
@@ -219,9 +229,7 @@
 		reset_current_position(Channel).
 
 	reset_current_position(Channel) :-
-		retractall(known_current_position_(Channel, _)),
-		assertz(known_current_position_(Channel, 1)),
-		!.
+		set_current_position(Channel, 1).
 
 
 	/*------------------------------------------------------------------*/

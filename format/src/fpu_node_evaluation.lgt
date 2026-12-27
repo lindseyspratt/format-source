@@ -50,28 +50,28 @@
 	]).
 
 	:- public(eval_op/1).
-	:- mode(eval_op(+term), one).
+	:- mode(eval_op(+term), zero_or_one).
 	:- info(eval_op/1, [
 		comment is 'Evaluates annotated abstract syntax tree ``Op``, recording the operator definition.',
 		argnames is ['Op']
 	]).
 
 	:- public(eval_opclass/1).
-	:- mode(eval_op(+term), one).
-	:- info(eval_op/1, [
+	:- mode(eval_opclass(+term), zero_or_one).
+	:- info(eval_opclass/1, [
 		comment is 'Evaluates annotated abstract syntax tree ``OpClass``, recording the operator class.',
 		argnames is ['OpClass']
 	]).
 
 	:- public(read_op/3).
-	:- mode(read_op(+atom, +atom, +atom), one).
+	:- mode(read_op(?integer, ?atom, ?atom), zero_or_more).
 	:- info(read_op/3, [
 		comment is 'Unifies with the recorded fact ``Prec``, ``Assoc``, and ``Op`` for the operator.',
-		argnames is ['Op', 'Context', 'Class']
+		argnames is ['Prec', 'Assoc', 'Op']
 	]).
 
 	:- public(read_operator_class/3).
-	:- mode(read_operator_class(+atom, +atom, +atom), one).
+	:- mode(read_operator_class(?atom, ?atom, ?term), zero_or_more).
 	:- info(read_operator_class/3, [
 		comment is 'Unifies with the recorded fact ``Op``, ``Context``, and ``Class`` for the operator class.',
 		argnames is ['Op', 'Context', 'Class']
@@ -89,6 +89,7 @@
 	:- private(read_operator_class_/3).
 	:- dynamic(read_operator_class_/3).
 
+	:- uses(list, [memberchk/2]).
 
 	%------------------------------------------------------------------
 
@@ -140,8 +141,14 @@
 
 	eval_op(OpGoal) :-
 		OpGoal ^^ args( [PrecNode, AssocNode, OpNode]),
-		PrecNode ^^ functor(Prec),
+		% The token tree stores even numeric literals as atoms.
+		PrecNode ^^ functor(Literal),
+		atom_codes(Literal, Codes),
+		catch(number_codes(Prec, Codes), error(syntax_error(_), _), fail),
+		integer(Prec),
+		Prec >= 0, Prec =< 1200,
 		AssocNode ^^ functor(Assoc),
+		memberchk(Assoc, [fx, fy, xf, yf, xfx, xfy, yfx]),
 		OpNode ^^ functor(Op),
 		record_read_op(Prec, Assoc, Op).
 
@@ -165,6 +172,7 @@
 		OpclassGoal ^^ args( [OpNode, ContextNode, ClassNode]),
 		OpNode ^^ functor(Op),
 		ClassNode ^^ functor(Class),
+		memberchk(Class, [neck, conjunction, disjunction(1), disjunction(2), dependent_clause, general]),
 		ContextNode ^^ functor(Context),
 		record_read_operator_class(Op, Context, Class).
 

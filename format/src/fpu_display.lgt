@@ -123,7 +123,9 @@
 			;	(	Class = conjunction
 				;	Class = disjunction(2)
 				)
-			->	adjusted_pos(Col, Ncol1),
+			->	% A word operator must stay separate from its left operand.
+				(Opf == (',') -> Gap = 0; Gap = 1),
+				adjusted_pos(Col, Gap, Ncol1),
 				Op ^^ display(Ncol1),
 				adjusted_pos(Col, 1, Ncol2),
 				Ct ^^ display(Ncol2),

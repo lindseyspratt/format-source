@@ -4,6 +4,9 @@
 	extends(lgtunit)).
 
 	:- uses(timeout, [call_with_timeout/2]).
+	:- uses(fp_lex, [lex//1]).
+	:- uses(fpu_output_position, [clear_output_position/0, current_column/1, fp_write/2, fp_tab/2]).
+	:- uses(fpu_node_evaluation, [read_op/3, read_operator_class/3, retract_read_info/0]).
 
 	test(leading_comment, true(Clauses == [(bar :- baz), (bar :- quux)])) :-
 		formatted('% comment\nbar :-\nbaz.\nbar :- quux.\n', Text, Clauses),
@@ -62,9 +65,141 @@
 	test(unterminated_block_comment, fail) :-
 		fp_comment::commentDCTG(_, [t("/*"), w(" "), t("unfinished")], []).
 
+	test(directive_before_block_comment, true(Clauses == [bar, quux])) :-
+		formatted('% $fmt:\n/*$ text */ bar.\nquux.\n', Text, Clauses),
+		sub_atom(Text, _, _, _, 'text').
+
+	test(directive_stops_at_newline, fail) :-
+		directive("$fmt:op(500,xfy,\nfoo)$").
+
+	test(directive_stops_at_block_end, fail) :-
+		directive("$fmt: */$").
+
+	test(block_end_inside_directive_argument, fail) :-
+		directive("$fmt:op(500,xfy,*/)$").
+
+	test(unknown_directive, fail) :-
+		directive("$fmt:hello$").
+
+	test(invalid_operator_precedence, fail) :-
+		directive("$fmt:op(high,xfy,foo)$").
+
+	test(invalid_operator_class, fail, [cleanup(retract_read_info)]) :-
+		directive("$fmt:opclass(foo,clause,unknown)$").
+
+	test(operator_directive, true(Prec == 500), [cleanup(retract_read_info)]) :-
+		directive("$fmt:op(500,xfy,foo)$"),
+		read_op(Prec, xfy, foo).
+
+	test(operator_class_directive, true(Class == conjunction), [cleanup(retract_read_info)]) :-
+		directive("$fmt: opclass(foo, clause, conjunction)$"),
+		read_operator_class(foo, clause, Class).
+
+	test(disjunction_class_directive, true(Class == disjunction(2)), [cleanup(retract_read_info)]) :-
+		directive("$fmt:opclass(foo,clause,disjunction(2))$"),
+		read_operator_class(foo, clause, Class).
+
+	test(directive_in_block_comment, true, [cleanup(retract_read_info)]) :-
+		Source = '/* local declaration\n  $fmt:op(500,xfy,foo)$ */\na foo b.\n',
+		in_test_directory(format_file(Source, Text)),
+		sub_atom(Text, _, _, _, 'a foo b.').
+
+	test(operator_scope, true, [cleanup(retract_read_info)]) :-
+		formatted('% $fmt:op(500,xfy,foo)$\nbar.\n', _, [bar]),
+		read_op(500, xfy, foo),
+		formatted('baz.\n', _, [baz]),
+		\+ read_op(_, _, foo).
+
+	test(declared_operator_in_clause, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file('% $fmt:op(500,xfy,foo)$\na foo b.\n', Text)),
+		sub_atom(Text, _, _, _, 'a foo b.').
+
+	test(word_operator_as_conjunction, true, [cleanup(retract_read_info)]) :-
+		Source = '% $fmt:op(500,xfy,foo)$\n% $fmt:opclass(foo,clause,conjunction)$\na foo b.\n',
+		in_test_directory(format_file(Source, Text)),
+		sub_atom(Text, _, _, _, 'a foo\nb.').
+
+	test(long_directive_round_trip, true, [cleanup(retract_read_info)]) :-
+		Source = '% $fmt:op(500,xfy,operator_with_a_long_name_that_exceeds_the_right_margin)$\na operator_with_a_long_name_that_exceeds_the_right_margin b.\n',
+		in_test_directory(format_file(Source, First)),
+		in_test_directory(format_file(First, Second)),
+		sub_atom(Second, _, _, _, 'a operator_with_a_long_name_that_exceeds_the_right_margin b.').
+
+	test(partial_format_fails) :-
+		in_test_directory(check_partial_format).
+
+	test(fresh_stream_write, true(Column == 4)) :-
+		capture(Stream, fp_write(Stream, abc), abc, Column).
+
+	test(fresh_stream_tab, true(Column == 3)) :-
+		capture(Stream, fp_tab(Stream, 2), '  ', Column).
+
+	test(write_compound, true(Column == 9)) :-
+		capture(Stream, fp_write(Stream, foo(bar)), 'foo(bar)', Column).
+
+	test(write_after_newline, true(Column == 5)) :-
+		capture(Stream, (fp_write(Stream, 'abc\nde'), fp_write(Stream, 42)), 'abc\nde42', Column).
+
+	test(display_item_list, true(Column == 5)) :-
+		capture(Stream, (
+			set_output(Stream),
+			fpu_display_item::display_item_list([t("a"), p(0'.)], 3)
+		), '  a.', Column).
+
+	test(display_empty_item_list, true(Column == 1)) :-
+		capture(Stream, (
+			set_output(Stream),
+			fpu_display_item::display_item_list([], 3)
+		), '', Column).
+
+	directive(Codes) :-
+		phrase(lex(Tokens), Codes),
+		fp_format_directives::format_directiveDCTG(_, Tokens, []).
+
+	check_partial_format :-
+		write_file('input.pl', 'a unknown_operator b.\n'),
+		write_file('output.pl', 'previous.\n'),
+		current_output(Old),
+		setup_call_cleanup(
+			open('caller.txt', write, Caller),
+			(	set_output(Caller),
+				\+ call_with_timeout(format_prolog::format_prolog('input.pl', 'output.pl'), 5),
+				current_output(After),
+				After == Caller
+			),
+			(set_output(Old), close(Caller))
+		),
+		reader::file_to_terms('output.pl', [previous]),
+		reader::file_to_codes('partial.pl', Codes),
+		atom_codes(Partial, Codes),
+		sub_atom(Partial, _, _, _, 'a unknown_operator b.').
+
+	:- meta_predicate(capture(*, 0, *, *)).
+
+	capture(Stream, Goal, Expected, Column) :-
+		in_test_directory((
+			clear_output_position,
+			current_output(Old),
+			setup_call_cleanup(
+				open('capture.txt', write, Stream),
+				(once(Goal), set_output(Stream), current_column(Column)),
+				(set_output(Old), close(Stream), clear_output_position)
+			),
+			reader::file_to_codes('capture.txt', Codes),
+			atom_codes(Expected, Codes)
+		)).
+
+	formatted(Source, Text, Clauses) :-
+		in_test_directory((
+			format_file(Source, Text),
+			reader::file_to_terms('output.pl', Clauses)
+		)).
+
 	% The formatter uses temp.pl and partial.pl in the working directory.
 	% Give each case a fresh directory so stale output cannot mask a failure.
-	formatted(Source, Text, Clauses) :-
+	:- meta_predicate(in_test_directory(0)).
+
+	in_test_directory(Goal) :-
 		os::working_directory(OldDirectory),
 		current_output(OldOutput),
 		os::temporary_directory(Parent),
@@ -75,7 +210,7 @@
 		setup_call_cleanup(
 			os::make_directory(Directory),
 			(	os::change_directory(Directory),
-				run_formatter(Source, Text, Clauses)
+				call(Goal)
 			),
 			(	set_output(OldOutput),
 				os::change_directory(OldDirectory),
@@ -85,12 +220,14 @@
 			)
 		).
 
-	run_formatter(Source, Text, Clauses) :-
-		setup_call_cleanup(open('input.pl', write, Stream), write(Stream, Source), close(Stream)),
+	write_file(File, Text) :-
+		setup_call_cleanup(open(File, write, Stream), write(Stream, Text), close(Stream)).
+
+	format_file(Source, Text) :-
+		write_file('input.pl', Source),
 		call_with_timeout(format_prolog::format_prolog('input.pl', 'output.pl'), 5),
 		\+ os::file_exists('partial.pl'),
 		reader::file_to_codes('output.pl', Codes),
-		atom_codes(Text, Codes),
-		reader::file_to_terms('output.pl', Clauses).
+		atom_codes(Text, Codes).
 
 :- end_object.
