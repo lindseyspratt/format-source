@@ -26,6 +26,7 @@ repeat_term(N, H, [H|T]) :-
 
 	:- uses(fpu_output_position, [adjusted_pos/3, fp_nl/0, fp_writenl/1]).
 	:- uses(fpu_node_evaluation, [eval_clause/1]).
+	:- uses(fpu_string, [source_atom/2]).
 	:- uses(fp_comments, [commentsDCTG/3]).
 	:- uses(fp_trailing_comment, [trailing_commentDCTG/3]).
 	:- uses(fp_named_characters, [periodDCTG/3]).
@@ -137,7 +138,8 @@ repeat_term(N, H, [H|T]) :-
 		clause_functor1(F, T, Functor).
 
 	% :-(Goal) is the functional notation for the directive :- Goal.
-	clause_functor1(':-', T, Functor) :-
+	clause_functor1(Spelling, T, Functor) :-
+		source_atom(Spelling, ':-'),
 		T ^^ args([_]),
 		!,
 		Functor = '*NECK*'.

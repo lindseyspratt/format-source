@@ -90,6 +90,7 @@
 	:- dynamic(read_operator_class_/3).
 
 	:- uses(list, [memberchk/2]).
+	:- uses(fpu_string, [source_atom/2, atom_literal/2]).
 
 	%------------------------------------------------------------------
 
@@ -125,13 +126,14 @@
 	/*------------------------------------------------------------------*/
 
 	eval_goal(Goal) :-
-		Goal ^^ functor(Functor),
-		(	Functor == (',')
-			/* conjunction */
+		Goal ^^ functor(Spelling),
+		source_atom(Spelling, Functor),
+		% Only these name/arity pairs are formatter declarations.
+		(	Functor == (','), Goal ^^ args([_, _])
 		->	eval_conj(Goal)
-		;	Functor == op
+		;	Functor == op, Goal ^^ args([_, _, _])
 		->	eval_op(Goal)
-		;	Functor == opclass
+		;	Functor == opclass, Goal ^^ args([_, _, _])
 		->	eval_opclass(Goal)
 		;	true
 		).
@@ -147,10 +149,29 @@
 		catch(number_codes(Prec, Codes), error(syntax_error(_), _), fail),
 		integer(Prec),
 		Prec >= 0, Prec =< 1200,
-		AssocNode ^^ functor(Assoc),
+		atom_argument(AssocNode, Assoc),
 		memberchk(Assoc, [fx, fy, xf, yf, xfx, xfy, yfx]),
-		OpNode ^^ functor(Op),
-		record_read_op(Prec, Assoc, Op).
+		% Validate the whole list before recording any of its names.
+		(	operator_list(OpNode, Names)
+		->	true
+		;	atom_argument(OpNode, Name),
+			Names = [Name]
+		),
+		forall(list::member(Op, Names), record_read_op(Prec, Assoc, Op)).
+
+	operator_list(Node, []) :-
+		Node ^^ functor('[]'),
+		!.
+	operator_list(Node, [Name|Names]) :-
+		Node ^^ functor('.'),
+		Node ^^ args([Head, Tail]),
+		atom_argument(Head, Name),
+		operator_list(Tail, Names).
+
+	atom_argument(Node, Name) :-
+		\+ (Node ^^ args([_|_])),
+		Node ^^ functor(Spelling),
+		atom_literal(Spelling, Name).
 
 
 	/*------------------------------------------------------------------*/
@@ -170,10 +191,14 @@
 
 	eval_opclass(OpclassGoal) :-
 		OpclassGoal ^^ args( [OpNode, ContextNode, ClassNode]),
-		OpNode ^^ functor(Op),
-		ClassNode ^^ functor(Class),
+		atom_argument(OpNode, Op),
+		ClassNode ^^ functor(ClassName),
+		(	atom(ClassName)
+		->	source_atom(ClassName, Class)
+		;	Class = ClassName
+		),
 		memberchk(Class, [neck, conjunction, disjunction(1), disjunction(2), dependent_clause, general]),
-		ContextNode ^^ functor(Context),
+		atom_argument(ContextNode, Context),
 		record_read_operator_class(Op, Context, Class).
 
 

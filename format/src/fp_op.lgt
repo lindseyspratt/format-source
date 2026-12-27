@@ -36,15 +36,17 @@
 
 	:- uses(fpu_known_op, [known_op/4]).
 	:- uses(fpu_output_position, [pos/1, fp_write/1]).
-	:- uses(list, [append/3, length/2]).
+	:- uses(fpu_string, [source_atom/2]).
+	:- uses(list, [length/2]).
 
 	/*------------------------------------------------------------------*/
 
 	op(Context, Prec, Associativity) ::=
 		op_token(Ocs),
-		{	atom_codes(Op, Ocs),
+		{	atom_codes(Spelling, Ocs),
+			source_atom(Spelling, Op),
 			known_op(Prec, Associativity, Op, Context),
-			(	Ocs == ":-"
+			(	Op == ':-'
 			->	Functor = '*NECK*'
 			;	Functor = Op
 			),
@@ -53,7 +55,7 @@
 		}
 	 <:> (display(Col) ::-
 			pos(Col),
-			fp_write(Op)
+			fp_write(Spelling)
 		),
 		(len(Len)),
 		(functor(Functor)).
@@ -62,33 +64,15 @@
 
 	/*------------------------------------------------------------------*/
 
-	% A comma is a complete token. Scanning across it would build
-	% operator candidates from the rest of a compact list or call.
+	% The lexer already groups graphic operators and words. Looking
+	% past a token here would scan the rest of a compact expression.
+	op_token(Ocs) ::=
+		[t(Ocs)].
+
 	op_token(",") ::=
 		[p(0',)].
 
-	op_token(Ocs) ::=
-		op_token1(Cs),
-		op_token(Cs, Ocs).
-
-	op_token(Cs, Ocs) ::=
-		op_token1(Ncs),
-		{append(Cs, Ncs, Ics)},
-		op_token(Ics, Ocs).
-
-	op_token(Cs, Cs) ::=
-		[].
-
-
-
-	/*------------------------------------------------------------------*/
-
-	% XVMPL also reports grouping delimiters as operators. Leave them
-	% for the grammar rule that opened the group.
-	op_token1("|") ::=
+	op_token("|") ::=
 		[p(0'|)].
-
-	op_token1(Ncs) ::=
-		[t(Ncs)].
 
 :- end_object.

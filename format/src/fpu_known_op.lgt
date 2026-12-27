@@ -38,8 +38,12 @@
 
 	/*------------------------------------------------------------------*/
 
-	known_op(1100, xfy, '|', Context) :-
-		Context \== list.
+	% XVMPL also exposes the list-tail separator through current_op/3.
+	known_op(_, _, '|', list) :-
+		!,
+		fail.
+
+	known_op(1100, xfy, '|', _).
 
 	known_op(Prec, Assoc, Op, _) :-
 		read_op(Prec, Assoc, Op).

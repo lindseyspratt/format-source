@@ -455,7 +455,7 @@
 			fp_write(']')
 		),
 		(len(1)),
-		(functor(' []')),
+		(functor('[]')),
 		(args( [])).
 
 

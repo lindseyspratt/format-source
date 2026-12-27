@@ -27,6 +27,20 @@
 		comment is 'String utilities for format-prolog system.'
 	]).
 
+	:- public(source_atom/2).
+	:- mode(source_atom(+atom, ?atom), zero_or_one).
+	:- info(source_atom/2, [
+		comment is 'Resolve a single-quoted source token to its atom value for name lookup.',
+		argnames is ['Spelling', 'Atom']
+	]).
+
+	:- public(atom_literal/2).
+	:- mode(atom_literal(+atom, ?atom), zero_or_one).
+	:- info(atom_literal/2, [
+		comment is 'Read an atom literal, rejecting other token types such as variables and numbers.',
+		argnames is ['Spelling', 'Atom']
+	]).
+
 	:- public(left_trim/3).
 	:- mode(left_trim(+list, +list, -list), one).
 	:- info(left_trim/3, [
@@ -50,8 +64,20 @@
 	
 	
 	:- uses(list, [member/2]).
+	:- uses(user, [read_term_from_atom/2]).
 
 	/*------------------------------------------------------------------*/
+
+	source_atom(Spelling, Atom) :-
+		(	sub_atom(Spelling, 0, 1, _, '\'')
+		->	atom_literal(Spelling, Atom)
+		;	Atom = Spelling
+		).
+
+	atom_literal(Spelling, Atom) :-
+		catch(read_term_from_atom(Spelling, Value), error(syntax_error(_), _), fail),
+		atom(Value),
+		Atom = Value.
 
 	trim([], _, []).
 	trim([C0 | Cs0], TrimCs, Cs1) :-

@@ -23,6 +23,15 @@
 		{atomic_list_concat(['p([', Body, ']).\n'], Source)},
 		formatted(Source, _, Clauses).
 
+	test(compact_arithmetic, variant(Before, After)) :-
+		integer::sequence(1, 50, Numbers),
+		{atomic_list_concat(Numbers, '+', Sum)},
+		{atomic_list_concat(['p(X) :- X is ', Sum, '.\n'], Source)},
+		round_trip(Source, Before, After).
+
+	test(adjacent_multi_character_operators, variant(Before, After)) :-
+		round_trip('p(X,Y) :- X=..[f,Y],Y=:=2**3+4//2.\n', Before, After).
+
 	test(postfix_after_nested_call, true(Parts == [!, f(g(x))])) :-
 		formatted('f(g(x)) !.\n', _, [Term]),
 		Term =.. Parts.
@@ -177,6 +186,46 @@
 		in_test_directory(format_file(':-(p, op(500,xfy,foo)).\n', _)),
 		\+ read_op(_, _, foo).
 
+	test(unrelated_directive_arities, variant(Before, After), [cleanup(retract_read_info)]) :-
+		round_trip(':-(op(hello)).\n:- op(a, b).\n:-(opclass(foo)).\n', Before, After),
+		\+ read_op(_, _, _),
+		\+ read_operator_class(_, _, _).
+
+	test(quoted_operator_declaration, true, [cleanup(retract_read_info)]) :-
+		Source = '\':-\'(\'op\'(500,\'xfy\',\'foo\')).\na foo b.\nc \'foo\' d.\n',
+		in_test_directory(format_file(Source, Text)),
+		read_op(500, xfy, foo),
+		sub_atom(Text, _, _, _, 'a foo b.'),
+		sub_atom(Text, _, _, _, 'c \'foo\' d.').
+
+	test(escaped_operator_name, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file(':-(op(500,xfy,\'\\x66\\oo\')).\na foo b.\n', Text)),
+		read_op(500, xfy, foo),
+		sub_atom(Text, _, _, _, '\'\\x66\\oo\''),
+		sub_atom(Text, _, _, _, 'a foo b.').
+
+	test(operator_name_list, true(Names == [foo, bar, '~>']), [cleanup(retract_read_info)]) :-
+		Source = ':-(op(500,xfy,[foo,bar,\'~>\'])).\na foo b bar c ~> d.\n',
+		in_test_directory(format_file(Source, Text)),
+		findall(Name, read_op(500, xfy, Name), Names),
+		sub_atom(Text, _, _, _, 'a foo b bar c ~> d.').
+
+	test(operator_name_list_tail, true(Names == [foo, bar]), [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file(':- op(500,xfy,[foo|[bar]]).\na foo b bar c.\n', _)),
+		findall(Name, read_op(500, xfy, Name), Names).
+
+	test(invalid_operator_name_list, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(\+ format_file(':-(op(500,xfy,[foo,bar(x)])).\n', _)),
+		\+ read_op(_, _, _).
+
+	test(non_atom_operator_name, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(\+ format_file(':- op(500,xfy,[foo,12]).\n', _)),
+		\+ read_op(_, _, _).
+
+	test(quoted_operator_class, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file(':-(opclass(\'foo\',\'clause\',\'conjunction\')).\n', _)),
+		read_operator_class(foo, clause, conjunction).
+
 	test(word_operator_as_conjunction, true, [cleanup(retract_read_info)]) :-
 		Source = '% $fmt:op(500,xfy,foo)$\n% $fmt:opclass(foo,clause,conjunction)$\na foo b.\n',
 		in_test_directory(format_file(Source, Text)),
@@ -285,6 +334,13 @@
 			),
 			reader::file_to_codes('capture.txt', Codes),
 			atom_codes(Expected, Codes)
+		)).
+
+	round_trip(Source, Before, After) :-
+		in_test_directory((
+			format_file(Source, _),
+			reader::file_to_terms('input.pl', Before),
+			reader::file_to_terms('output.pl', After)
 		)).
 
 	formatted(Source, Text, Clauses) :-
