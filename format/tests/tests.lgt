@@ -8,6 +8,7 @@
 	:- uses(fp_lex, [lex//1]).
 	:- uses(fpu_output_position, [clear_output_position/0, current_column/1, fp_write/2, fp_writenl/2, fp_nl/1, fp_tab/2, pos/1]).
 	:- uses(fpu_node_evaluation, [read_op/3, read_operator_class/3, retract_read_info/0]).
+	:- uses(fpu_known_op, [known_op/4]).
 
 	test(wrap_for_signals, variant(Clauses, Expected)) :-
 		Source = '\'$wrap_for_signals\'(true, true) :- !.\n\'$wrap_for_signals\'(G, call_thread_signal_atomic(G)).\n',
@@ -288,6 +289,111 @@
 		in_test_directory(format_file(First, Second)),
 		sub_atom(Second, _, _, _, 'a operator_with_a_long_name_that_exceeds_the_right_margin b.').
 
+	test(logtalk_formatter_source, variant(Before, After), [cleanup(retract_read_info)]) :-
+		::file_path('../src/format_prolog.lgt', Input),
+		in_test_directory((
+			call_with_timeout(format_prolog::format_prolog(Input, 'output.lgt'), 20),
+			\+ os::file_exists('partial.pl'),
+			reader::file_to_terms(Input, Before),
+			reader::file_to_terms('output.lgt', After)
+		)).
+
+	test(logtalk_operators, variant(Before, After), [cleanup(retract_read_info)]) :-
+		Source = ':- object(sample).\n:- uses(user,[op/3 as reader_op/3]).\n:- mode(t(+type,-type,?type,@type,++type,--type),zero_or_more).\nt(A,B,C,D,E,F) :- obj::p(A), ::p(B), ^^p(C), obj << p(D), call([X]>>p(X),E), obj::other::p(F).\n:- end_object.\n',
+		logtalk_round_trip(Source, Before, After),
+		findall(P-S, known_op(P, S, '::', clause), Sends),
+		msort(Sends, [600-fy, 600-xfy]),
+		forall(list::member(Op, ['+', '-', '?', '@', '++', '--']), known_op(200, fy, Op, argls)),
+		known_op(400, yfx, '<<', clause),
+		known_op(400, yfx, '>>', clause),
+		known_op(700, xfx, 'as', list).
+
+	test(logtalk_and_dctg_operators, variant(Before, After), [cleanup(retract_read_info)]) :-
+		logtalk_round_trip(':- object(sample).\np(T) :- ^^p(T), T ^^ display.\n:- end_object.\n', Before, After),
+		known_op(600, fy, '^^', clause),
+		known_op(650, yfx, '^^', clause).
+
+	% Logtalk normally installs as/2 in the backend. Exercise both a
+	% missing definition and a conflicting definition without relying on it.
+	test(logtalk_extension, true, [
+		setup(set_alias_operator(0, xfx, Saved)), cleanup(restore_alias_operator(Saved))
+	]) :-
+		in_test_directory(format_file('input.logtalk', ':- uses(obj,[p/1 as q/1]).\n', _)),
+		known_op(700, xfx, 'as', list),
+		\+ {current_op(_, _, 'as')},
+		in_test_directory(format_file('sample.pl', 'p.\n', _)),
+		\+ known_op(_, _, 'as', list).
+
+	test(logtalk_backend_conflict, true, [
+		setup(set_alias_operator(500, yfx, Saved)), cleanup(restore_alias_operator(Saved))
+	]) :-
+		in_test_directory(format_file('input.lgt', ':- uses(obj,[p/1 as q/1]).\n', _)),
+		findall(P-S, known_op(P, S, 'as', list), [700-xfx]),
+		{current_op(500, yfx, 'as')},
+		in_test_directory(format_file('input.pl', 'a as b as c.\n', _)),
+		findall(P-S, known_op(P, S, 'as', list), [500-yfx]).
+
+	test(logtalk_partial_pass, true, [
+		setup(set_alias_operator(0, xfx, Saved)), cleanup(restore_alias_operator(Saved))
+	]) :-
+		Source = ':- uses(obj,[p/1 as q/1]).\n:- op(0,xfx,as).\na unknown_operator b.\n',
+		in_test_directory((
+			write_file('input.lgt', Source),
+			\+ call_with_timeout(format_prolog::format_prolog('input.lgt', 'output.pl'), 5),
+			reader::file_to_codes('partial.pl', Codes),
+			atom_codes(Partial, Codes),
+			sub_atom(Partial, _, _, _, 'p / 1 as q / 1'),
+			sub_atom(Partial, _, _, _, 'a unknown_operator b.')
+		)).
+
+	test(logtalk_source_override, true, [cleanup(retract_read_info)]) :-
+		Source = ':- op(550,yfx,\'::\').\n:- op(500,xfx,\'::\').\np :- ::q, obj::r.\n',
+		in_test_directory(format_file('input.lgt', Source, _)),
+		findall(P-S, known_op(P, S, '::', clause), Ops),
+		msort(Ops, [500-xfx, 600-fy]).
+
+	test(logtalk_disable_infix, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file('input.lgt', ':- op(0,xfx,\'::\').\np :- ::q.\n', _)),
+		findall(P-S, known_op(P, S, '::', clause), [600-fy]).
+
+	test(logtalk_entity_scope, true, [cleanup(retract_read_info)]) :-
+		Source = ':- object(first).\n:- op(500,xfy,localop).\nt :- a localop b.\n:- end_object.\n:- object(second).\nt :- a localop b.\n:- end_object.\n',
+		in_test_directory((
+			write_file('input.lgt', Source),
+			\+ call_with_timeout(format_prolog::format_prolog('input.lgt', 'output.pl'), 5),
+			\+ os::file_exists('output.pl'),
+			reader::file_to_codes('partial.pl', Codes),
+			atom_codes(Partial, Codes),
+			sub_atom(Partial, _, _, _, '***** Begin Skip *****')
+		)),
+		\+ read_op(_, _, localop).
+
+	test(logtalk_restore_file_declarations, true, [cleanup(retract_read_info)]) :-
+		Source = ':- op(500,xfy,sharedop).\n:- opclass(sharedop,clause,general).\n:- category(cat,implements(p)).\n:- op(600,yfx,sharedop).\n:- opclass(sharedop,clause,conjunction).\na sharedop b.\n:- end_category.\n:- object(other).\na sharedop b.\n:- end_object.\n',
+		in_test_directory(format_file('input.logtalk', Source, Text)),
+		sub_atom(Text, _, _, _, 'a sharedop\nb.'),
+		sub_atom(Text, _, _, _, 'a sharedop b.'),
+		findall(P-S, known_op(P, S, sharedop, clause), [500-xfy]),
+		read_operator_class(sharedop, clause, general).
+
+	test(logtalk_scoped_declarations, true, [cleanup(retract_read_info)]) :-
+		Source = ':- protocol(proto,extends(base)).\n:- public(op(500,xfy,protocolop)).\n:- end_protocol.\n:- object(obj,implements(proto)).\n:- uses(lib,[p/1,op(500,xfy,importedop)]).\n:- protected([op(600,xfy,firstop),q/1]).\n:- private((r/1,op(700,xfy,secondop))).\na importedop b firstop c secondop d.\n:- end_object.\n',
+		in_test_directory(format_file('input.lgt', Source, Text)),
+		sub_atom(Text, _, _, _, 'a importedop b firstop c secondop d.'),
+		\+ read_op(_, _, _).
+
+	test(logtalk_explicit_local_operator, true, [cleanup(retract_read_info)]) :-
+		Source = ':- object(obj).\n:- op(500,xfy,localop).\na localop b.\n:- end_object.\n',
+		in_test_directory(format_file('input.lgt', Source, Text)),
+		sub_atom(Text, _, _, _, 'a localop b.'),
+		\+ known_op(_, _, localop, clause),
+		\+ {current_op(_, _, localop)}.
+
+	test(prolog_directives_keep_file_scope, true, [cleanup(retract_read_info)]) :-
+		Source = ':- object(first).\n:- op(500,xfy,localop).\n:- end_object.\na localop b.\n',
+		in_test_directory(format_file(Source, _)),
+		read_op(500, xfy, localop).
+
 	test(partial_format_fails) :-
 		in_test_directory(check_partial_format).
 
@@ -350,6 +456,14 @@
 		phrase(lex(Tokens), Codes),
 		fp_format_directives::format_directiveDCTG(_, Tokens, []).
 
+	set_alias_operator(Prec, Assoc, OldPrec-OldAssoc) :-
+		{current_op(OldPrec, OldAssoc, 'as')},
+		reader_op(Prec, Assoc, 'as').
+
+	restore_alias_operator(Prec-Assoc) :-
+		reader_op(Prec, Assoc, 'as'),
+		retract_read_info.
+
 	check_partial_format :-
 		write_file('input.pl', 'a unknown_operator b.\n'),
 		write_file('output.pl', 'previous.\n'),
@@ -404,6 +518,13 @@
 	round_trip(Source, Before, After) :-
 		in_test_directory((format_file(Source, _), read_both_files(Before, After))).
 
+	logtalk_round_trip(Source, Before, After) :-
+		in_test_directory((
+			format_file('input.lgt', Source, _),
+			reader::file_to_terms('input.lgt', Before),
+			reader::file_to_terms('output.pl', After)
+		)).
+
 	read_both_files(Before, After) :-
 		reader::file_to_terms('input.pl', Before),
 		reader::file_to_terms('output.pl', After).
@@ -443,8 +564,11 @@
 		setup_call_cleanup(open(File, write, Stream), write(Stream, Text), close(Stream)).
 
 	format_file(Source, Text) :-
-		write_file('input.pl', Source),
-		call_with_timeout(format_prolog::format_prolog('input.pl', 'output.pl'), 5),
+		format_file('input.pl', Source, Text).
+
+	format_file(Input, Source, Text) :-
+		write_file(Input, Source),
+		call_with_timeout(format_prolog::format_prolog(Input, 'output.pl'), 5),
 		\+ os::file_exists('partial.pl'),
 		reader::file_to_codes('output.pl', Codes),
 		atom_codes(Text, Codes).

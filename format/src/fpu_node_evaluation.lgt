@@ -70,6 +70,26 @@
 		argnames is ['Prec', 'Assoc', 'Op']
 	]).
 
+	:- public(op_fixity/2).
+	:- mode(op_fixity(+atom, -atom), zero_or_one).
+	:- info(op_fixity/2, [
+		comment is 'Map an operator specifier to prefix, infix, or postfix.',
+		argnames is ['Specifier', 'Fixity']
+	]).
+
+	:- public(initialize_read_info/1).
+	:- mode(initialize_read_info(+atom), one).
+	:- info(initialize_read_info/1, [
+		comment is 'Start a fresh formatting pass for Prolog or Logtalk.',
+		argnames is ['Language']
+	]).
+
+	:- public(logtalk_source/0).
+	:- mode(logtalk_source, zero_or_one).
+	:- info(logtalk_source/0, [
+		comment is 'The current formatting pass uses Logtalk operators.'
+	]).
+
 	:- public(read_operator_class/3).
 	:- mode(read_operator_class(?atom, ?atom, ?term), zero_or_more).
 	:- info(read_operator_class/3, [
@@ -80,16 +100,19 @@
 	:- public(retract_read_info/0).
 	:- mode(retract_read_info, one).
 	:- info(retract_read_info/0, [
-		comment is '.'
+		comment is 'Clear the source language and all file and entity declarations.'
 	]).
 
-	:- private(read_op_/3).
-	:- dynamic(read_op_/3).
+	:- private(logtalk_scope_/1).
+	:- dynamic(logtalk_scope_/1).
 
-	:- private(read_operator_class_/3).
-	:- dynamic(read_operator_class_/3).
+	:- private(read_op_/5).
+	:- dynamic(read_op_/5).
 
-	:- uses(list, [member/2, memberchk/2]).
+	:- private(read_operator_class_/4).
+	:- dynamic(read_operator_class_/4).
+
+	:- uses(list, [length/2, member/2, memberchk/2]).
 	:- uses(fpu_string, [source_atom/2, literal_value/2]).
 
 	%------------------------------------------------------------------
@@ -99,16 +122,74 @@
 
 	%------------------------------------------------------------------
 
+	initialize_read_info(Language) :-
+		retract_read_info,
+		(Language == logtalk -> assertz(logtalk_scope_(file)) ; true).
+
 	retract_read_info :-
-		retractall(read_op_(_, _, _)),
-		retractall(read_operator_class_(_, _, _)).
+		retractall(logtalk_scope_(_)),
+		retractall(read_op_(_, _, _, _, _)),
+		retractall(read_operator_class_(_, _, _, _)).
+
+	logtalk_source :-
+		logtalk_scope_(_).
+
+	% Logtalk entities do not nest. Keep the file declarations intact
+	% while an entity overrides them, then discard only its local entries.
+	declaration_scope(Scope) :-
+		(logtalk_scope_(End), End \== file -> Scope = entity ; Scope = file).
 
 
 	/*------------------------------------------------------------------*/
 
 	eval_clause(T) :-
 		T ^^ args( [Goal]),
-		eval_goal(Goal).
+		(	logtalk_scope_(Scope)
+		->	Goal ^^ functor(Spelling),
+			source_atom(Spelling, Functor),
+			eval_logtalk_directive(Scope, Functor, Goal)
+		;	eval_goal(Goal)
+		).
+
+	% Only a top-level directive can open or close an entity.
+	eval_logtalk_directive(Scope, Functor, Goal) :-
+		(	Scope == file, entity(Functor, MaxArity, End),
+			Goal ^^ args([_|Rest]), length(Rest, N), N < MaxArity
+		->	retract(logtalk_scope_(file)),
+			assertz(logtalk_scope_(End))
+		;	Scope \== file, Functor == Scope, Goal ^^ args([])
+		->	retractall(read_op_(_, _, entity, _, _)),
+			retractall(read_operator_class_(_, _, entity, _)),
+			retract(logtalk_scope_(Scope)),
+			assertz(logtalk_scope_(file))
+		;	Scope \== file, scoped_declarations(Functor, Goal, Declarations)
+		->	eval_declarations(Declarations)
+		;	eval_goal(Goal)
+		).
+
+	entity(object, 5, end_object).
+	entity(category, 4, end_category).
+	entity(protocol, 2, end_protocol).
+
+	scoped_declarations(Functor, Goal, Declarations) :-
+		memberchk(Functor, [public, protected, private]),
+		Goal ^^ args([Declarations]).
+	scoped_declarations(Functor, Goal, Declarations) :-
+		memberchk(Functor, [uses, use_module]),
+		Goal ^^ args([_, Declarations]).
+
+	% Look only for explicit op/3 declarations in a list or conjunction.
+	% Predicate indicators and aliases need no evaluation.
+	eval_declarations(Node) :-
+		Node ^^ functor(Spelling),
+		source_atom(Spelling, Functor),
+		(	Functor == op, Node ^^ args([_, _, _])
+		->	eval_op(Node)
+		;	(Functor == '.' ; Functor == ','), Node ^^ args([First, Rest])
+		->	eval_declarations(First),
+			eval_declarations(Rest)
+		;	true
+		).
 
 
 	/*------------------------------------------------------------------*/
@@ -196,7 +277,7 @@
 		integer(Prec),
 		Prec >= 0, Prec =< 1200,
 		atom(Assoc),
-		memberchk(Assoc, [fx, fy, xf, yf, xfx, xfy, yfx]),
+		op_fixity(Assoc, _),
 		(	atom(Names), Names \== []
 		->	record_read_op(Prec, Assoc, Names)
 		;	valid_operator_names(Names),
@@ -218,15 +299,25 @@
 
 	/*------------------------------------------------------------------*/
 
+	op_fixity(fx, prefix).
+	op_fixity(fy, prefix).
+	op_fixity(xfx, infix).
+	op_fixity(xfy, infix).
+	op_fixity(yfx, infix).
+	op_fixity(xf, postfix).
+	op_fixity(yf, postfix).
+
 	read_op(Prec, Assoc, Op) :-
-		read_op_(Prec, Assoc, Op).
-
-
-	/*------------------------------------------------------------------*/
+		read_op_(Op, _, entity, Prec, Assoc).
+	read_op(Prec, Assoc, Op) :-
+		read_op_(Op, Fixity, file, Prec, Assoc),
+		\+ read_op_(Op, Fixity, entity, _, _).
 
 	record_read_op(Prec, Assoc, Op) :-
-		retractall(read_op_(_, Assoc, Op)),
-		assertz(read_op_(Prec, Assoc, Op)).
+		op_fixity(Assoc, Fixity),
+		declaration_scope(Scope),
+		retractall(read_op_(Op, Fixity, Scope, _, _)),
+		assertz(read_op_(Op, Fixity, Scope, Prec, Assoc)).
 
 
 	/*------------------------------------------------------------------*/
@@ -247,13 +338,14 @@
 	/*------------------------------------------------------------------*/
 
 	read_operator_class(Op, Context, Class) :-
-		read_operator_class_(Op, Context, Class).
-
-
-	/*------------------------------------------------------------------*/
+		read_operator_class_(Op, Context, entity, Class).
+	read_operator_class(Op, Context, Class) :-
+		read_operator_class_(Op, Context, file, Class),
+		\+ read_operator_class_(Op, Context, entity, _).
 
 	record_read_operator_class(Op, Context, Class) :-
-		retractall(read_operator_class_(Op, Context, _)),
-		assertz(read_operator_class_(Op, Context, Class)).
+		declaration_scope(Scope),
+		retractall(read_operator_class_(Op, Context, Scope, _)),
+		assertz(read_operator_class_(Op, Context, Scope, Class)).
 
 :- end_object.

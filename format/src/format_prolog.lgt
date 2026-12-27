@@ -24,19 +24,19 @@
 		version is 1:0:0,
 		author is 'Lindsey Spratt',
 		date is 2022-02-24,
-		comment is 'Format prolog source.'
+		comment is 'Format Prolog and Logtalk source.'
 	]).
 
 	:- public(format_prolog/2).
 	:- mode(format_prolog(+file, +file), zero_or_one).
 	:- info(format_prolog/2, [
-		comment is 'Format ``Source`` into ``Output``. On a partial parse, write ``partial.pl`` and fail.',
+		comment is 'Format ``Source`` into ``Output``, selecting Logtalk operators by source extension. On a partial parse, write ``partial.pl`` and fail.',
 		argnames is ['Source', 'Output']
 	]).
 
 	:- uses(fp_lex, [lex_file/2]).
 	:- uses(fpu_output_position, [clear_output_position/0, initialize_output_position_info/0, fp_nl/0]).
-	:- uses(fpu_node_evaluation, [retract_read_info/0]).
+	:- uses(fpu_node_evaluation, [initialize_read_info/1]).
 	:- uses(format, [format/3]).
 	:- uses(user, [setup_call_cleanup/3]).
 	:- uses(os, [copy_file/2, delete_file/1]).
@@ -46,22 +46,29 @@
 	format_prolog(Source, Output) :-
 		lex_file(Source, Tokens),
 		!,
-		(	format_to_file('temp.pl', full, Tokens)
+		source_language(Source, Language),
+		(	format_to_file('temp.pl', full, Language, Tokens)
 		->	copy_file('temp.pl', Output),
 			delete_file('temp.pl')
-		;	format_to_file('partial.pl', partial, Tokens),
+		;	format_to_file('partial.pl', partial, Language, Tokens),
 			format(user_error, 'Unable to fully parse "~w". Partial formatting is in "partial.pl".~n', [Source]),
 			fail
 		).
 
-	format_to_file(File, Mode, Tokens) :-
+	source_language(Source, logtalk) :-
+		logtalk::file_type_extension(logtalk, Extension),
+		atom_concat(_, Extension, Source),
+		!.
+	source_language(_, prolog).
+
+	format_to_file(File, Mode, Language, Tokens) :-
 		current_output(Old),
 		setup_call_cleanup(
 			open(File, write, Stream),
 			(	set_output(Stream),
 				clear_output_position,
 				initialize_output_position_info,
-				retract_read_info,
+				initialize_read_info(Language),
 				format_clause_groups(Mode, Tokens)
 			),
 			(set_output(Old), close(Stream))
