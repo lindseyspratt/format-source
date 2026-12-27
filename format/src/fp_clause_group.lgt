@@ -136,6 +136,12 @@ repeat_term(N, H, [H|T]) :-
 		T ^^ functor(F),
 		clause_functor1(F, T, Functor).
 
+	% :-(Goal) is the functional notation for the directive :- Goal.
+	clause_functor1(':-', T, Functor) :-
+		T ^^ args([_]),
+		!,
+		Functor = '*NECK*'.
+
 	% DCTG with semantics.
 	clause_functor1('<:>', T, Functor) :-
 		!,

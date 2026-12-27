@@ -63,9 +63,11 @@
 	punctuation_char(123). /* '{' */
 	punctuation_char(125). /* '}' */
 
+	% Quotes start their own tokens even immediately after an operator.
+	token_char(33, graphic).
 	token_char(X, graphic) :-
-		33 =< X,
-		X =< 39.
+		35 =< X,
+		X =< 38.
 	token_char(42, graphic).
 	token_char(43, graphic).
 	token_char(45, graphic).

@@ -60,7 +60,8 @@
 		".",
 		digit(F),
 		!,
-		digits(Fs, []).
+		digits(Fs, Exponent),
+		exponent(Exponent).
 	token(Special, ModeIn, ModeOut) -->
 		{	Special = "/*",
 			Special = [C1,C2]
@@ -104,6 +105,24 @@
 		!,
 		digits(Ds, Tail).
 	digits(Tail, Tail) -->
+		[].
+
+	% An exponent needs at least one digit, with an optional leading sign.
+	exponent([E|Codes]) -->
+		[E],
+		{E == 0'e; E == 0'E},
+		exponent_sign(Codes, [D|Ds]),
+		digit(D),
+		!,
+		digits(Ds, []).
+	exponent([]) -->
+		[].
+
+	exponent_sign([Sign|Tail], Tail) -->
+		[Sign],
+		{Sign == 0'+; Sign == 0'-},
+		!.
+	exponent_sign(Tail, Tail) -->
 		[].
 
 	token_ls(Type, [H|T]) -->

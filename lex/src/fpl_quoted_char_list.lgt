@@ -34,9 +34,10 @@
 		argnames is ['Quote', 'Codes']
 	]).
 
-	quoted_char_list(Quote, [0'\\, Code|OtherCodes]) -->
-		[0'\\, Code],
+	quoted_char_list(Quote, [0'\\|Codes]) -->
+		[0'\\],
 		!,
+		escape(Codes, OtherCodes),
 		quoted_char_list(Quote, OtherCodes).
 	quoted_char_list(Quote, [Quote, Quote|OtherCodes]) -->
 		[Quote],
@@ -49,5 +50,33 @@
 	quoted_char_list(Quote, [Code|OtherCodes]) -->
 		[Code],
 		quoted_char_list(Quote, OtherCodes).
+
+	% The terminating backslash of a numeric escape belongs to that
+	% escape. It cannot escape the next quote or backslash.
+	escape([0'x|Codes], Tail) -->
+		[0'x],
+		numeric_escape(hex, Codes, Tail),
+		!.
+	escape(Codes, Tail) -->
+		numeric_escape(octal, Codes, Tail),
+		!.
+	escape([Code|Tail], Tail) -->
+		[Code].
+
+	numeric_escape(Base, [D|Ds], Tail) -->
+		[D],
+		{escape_digit(Base, D)},
+		(	[0'\\], {Ds = [0'\\|Tail]}
+		;	numeric_escape(Base, Ds, Tail)
+		).
+
+	escape_digit(octal, D) :-
+		0'0 =< D, D =< 0'7.
+	escape_digit(hex, D) :-
+		0'0 =< D, D =< 0'9.
+	escape_digit(hex, D) :-
+		0'a =< D, D =< 0'f.
+	escape_digit(hex, D) :-
+		0'A =< D, D =< 0'F.
 
 :- end_object.

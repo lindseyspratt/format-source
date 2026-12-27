@@ -88,10 +88,16 @@
 		phrase(lex(V), "'it\\'s',\"a\\\"b\"").
 	test(escaped_backslash_before_quote, true(V == [t("'a\\\\'"),p(0'.)])) :-
 		phrase(lex(V), "'a\\\\'.").
+	test(numeric_escapes, true(V == [t("'\\x41\\\\101\\'"),p(0',),t("\"\\x4a\\\"")])) :-
+		phrase(lex(V), "'\\x41\\\\101\\',\"\\x4a\\\"").
+	test(operator_before_quote, true(V == [t("X"),t("="),t("'can\\'t'"),p(0',),t("Y"),t("="),t("\"abc\"")])) :-
+		phrase(lex(V), "X='can\\'t',Y=\"abc\"").
 	test(univ_operator, true(V == [t("X"),t("=.."),t("Y"),p(0'.)])) :-
 		phrase(lex(V), "X=..Y.").
 	test(decimal_and_terminator, true(V == [t("12.34"),p(0'.),w(" "),t("56"),p(0'.)])) :-
 		phrase(lex(V), "12.34. 56.").
+	test(decimal_exponents, true(V == [t("1.25e-4"),t("+"),t("2.5E+2"),t("-"),t("3.0e1"),p(0'.)])) :-
+		phrase(lex(V), "1.25e-4+2.5E+2-3.0e1.").
 
 	% Mixed
 	test(fpl_m_01, true(V == [t("X"),w(" "),t("="),w(" "),t("'a'"),p(0'.)])) :-

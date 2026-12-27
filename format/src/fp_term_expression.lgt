@@ -223,25 +223,12 @@
 	   an operator (directly): parenthesized term expression, curly-bracketed
 	   term expression, list, and structure (including 0-arity).
 	   */  
-	% A parenthesized period denotes the dot atom in XVMPL.
-	simple_term(_) ::=
-		lparen,
-		period,
-		rparen
-	 <:> (display(C) ::-
-			pos(C),
-			fp_write('(.)')
-		),
-		(len(3)),
-		(functor('.')),
-		(args([])).
-
 	simple_term(Context) ::=
 		lparen,
 		!,
 		comments ^^ C1,
 		{extend_context(Context, expression, NewContext)},
-		term_expression(NewContext, 0, '=<') ^^ T,
+		parenthesized_term(NewContext) ^^ T,
 		comments ^^ C2,
 		rparen,
 		{	T ^^ len(Lt),
@@ -333,6 +320,25 @@
 
 
 	/*------------------------------------------------------------------*/
+	% A parenthesized period denotes the dot atom in XVMPL. Use the
+	% normal parenthesis rule to preserve surrounding comments.
+	parenthesized_term(_) ::=
+		period
+	 <:> (display(C) ::-
+			pos(C),
+			fp_write('.')
+		),
+		(len(1)),
+		(functor('.')),
+		(args([])).
+
+	parenthesized_term(Context) ::=
+		term_expression(Context, 0, '=<') ^^ T
+	 <:> (display(C) ::- T ^^ display(C)),
+		(len(L) ::- T ^^ len(L)),
+		(functor(F) ::- T ^^ functor(F)),
+		(args(As) ::- T ^^ args(As)).
+
 	/* term_list parses a list, including the outermost square brackets. */  
 	term_list ::=
 		lbracket,

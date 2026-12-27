@@ -41,8 +41,7 @@
 	/*------------------------------------------------------------------*/
 
 	op(Context, Prec, Associativity) ::=
-		op_token1(Cs),
-		op_token(Cs, Ocs),
+		op_token(Ocs),
 		{	atom_codes(Op, Ocs),
 			known_op(Prec, Associativity, Op, Context),
 			(	Ocs == ":-"
@@ -63,6 +62,15 @@
 
 	/*------------------------------------------------------------------*/
 
+	% A comma is a complete token. Scanning across it would build
+	% operator candidates from the rest of a compact list or call.
+	op_token(",") ::=
+		[p(0',)].
+
+	op_token(Ocs) ::=
+		op_token1(Cs),
+		op_token(Cs, Ocs).
+
 	op_token(Cs, Ocs) ::=
 		op_token1(Ncs),
 		{append(Cs, Ncs, Ics)},
@@ -77,9 +85,8 @@
 
 	% XVMPL also reports grouping delimiters as operators. Leave them
 	% for the grammar rule that opened the group.
-	op_token1([C]) ::=
-		[p(C)],
-		{[C] == ","; [C] == "|"}.
+	op_token1("|") ::=
+		[p(0'|)].
 
 	op_token1(Ncs) ::=
 		[t(Ncs)].

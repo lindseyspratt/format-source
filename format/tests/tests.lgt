@@ -16,6 +16,13 @@
 	test(nested_delimiters, true(Clauses == [f(g(x)), p([h([a])], {k(b)}, (c, d))])) :-
 		formatted('f(g(x)).\np([h([a])], {k(b)}, (c, d)).\n', _, Clauses).
 
+	% Exercise the formatter timeout with no whitespace to stop operator scanning.
+	test(compact_list, true(Clauses == [p(Items)])) :-
+		integer::sequence(1, 64, Items),
+		{atomic_list_concat(Items, ',', Body)},
+		{atomic_list_concat(['p([', Body, ']).\n'], Source)},
+		formatted(Source, _, Clauses).
+
 	test(postfix_after_nested_call, true(Parts == [!, f(g(x))])) :-
 		formatted('f(g(x)) !.\n', _, [Term]),
 		Term =.. Parts.
@@ -26,8 +33,25 @@
 	test(univ_with_dot_atom, variant(Clauses, [(key(X, T) :- X =.. ['.'|T])])) :-
 		formatted('key(X, T) :- X =.. [(.)|T].\n', _, Clauses).
 
+	test(dot_atom_with_layout, true(Clauses == [p('.', '.', '.')])) :-
+		formatted('p(( . ), ( .), (. )).\n', _, Clauses).
+
+	test(dot_atom_with_comments, true(Clauses == [p('.')])) :-
+		formatted('p(( /* before dot */ . /* after dot */ )).\n', Text, Clauses),
+		sub_atom(Text, _, _, _, 'before dot'),
+		sub_atom(Text, _, _, _, 'after dot').
+
 	test(decimal_in_expression, variant(Clauses, [(nonzero(X) :- X =\= 0.0)])) :-
 		formatted('nonzero(X) :- X =\\= 0.0.\n', _, Clauses).
+
+	test(scientific_notation, true(Clauses == [p(0.000125, 250.0, 30.0)])) :-
+		formatted('p(1.25e-4, 2.5E+2, 3.0e1).\n', _, Clauses).
+
+	test(numeric_escape_before_quote, true(Clauses == [p('A', 'A')])) :-
+		formatted('p(\'\\x41\\\', \'\\101\\\').\n', _, Clauses).
+
+	test(quoted_atom_next_to_operator, variant(Clauses, [(p(X) :- X = 'can\'t')])) :-
+		formatted('p(X) :- X=\'can\\\'t\'.\n', _, Clauses).
 
 	test(prefix_at_body_indent, variant(Clauses, [(time(G) :- \+ callable(G))])) :-
 		formatted('time(G) :- \\+ callable(G).\n', _, Clauses).
@@ -143,6 +167,15 @@
 	test(declared_operator_in_clause, true, [cleanup(retract_read_info)]) :-
 		in_test_directory(format_file('% $fmt:op(500,xfy,foo)$\na foo b.\n', Text)),
 		sub_atom(Text, _, _, _, 'a foo b.').
+
+	test(functional_operator_directive, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file(':-(op(500,xfy,foo)).\na foo b.\n', Text)),
+		read_op(500, xfy, foo),
+		sub_atom(Text, _, _, _, 'a foo b.').
+
+	test(functional_rule_is_not_directive, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(format_file(':-(p, op(500,xfy,foo)).\n', _)),
+		\+ read_op(_, _, foo).
 
 	test(word_operator_as_conjunction, true, [cleanup(retract_read_info)]) :-
 		Source = '% $fmt:op(500,xfy,foo)$\n% $fmt:opclass(foo,clause,conjunction)$\na foo b.\n',
