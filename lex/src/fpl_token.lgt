@@ -50,6 +50,17 @@
 		[Quote],
 		!,
 		quoted_char_list(Quote, X).
+	% Keep embedded periods distinct from the clause terminator.
+	token("=..", code, code) -->
+		"=..",
+		!.
+	token([D|Ds], code, code) -->
+		digit(D),
+		digits(Ds, [0'.,F|Fs]),
+		".",
+		digit(F),
+		!,
+		digits(Fs, []).
 	token(Special, ModeIn, ModeOut) -->
 		{	Special = "/*",
 			Special = [C1,C2]
@@ -83,6 +94,17 @@
 	token([H|T], Mode, Mode) -->
 		tokenc(Type, H),
 		token_ls(Type, T).
+
+	digit(D) -->
+		[D],
+		{0'0 =< D, D =< 0'9}.
+
+	digits([D|Ds], Tail) -->
+		digit(D),
+		!,
+		digits(Ds, Tail).
+	digits(Tail, Tail) -->
+		[].
 
 	token_ls(Type, [H|T]) -->
 		tokenc(Type, H),

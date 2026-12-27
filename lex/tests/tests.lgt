@@ -84,6 +84,14 @@
 		lex(V, "'a b'", []).
 	test(fpl_t_09, true(V == [t("\"a b\"")])) :-
 		lex(V, "\"a b\"", []).
+	test(escaped_quotes, true(V == [t("'it\\'s'"),p(0',),t("\"a\\\"b\"")])) :-
+		phrase(lex(V), "'it\\'s',\"a\\\"b\"").
+	test(escaped_backslash_before_quote, true(V == [t("'a\\\\'"),p(0'.)])) :-
+		phrase(lex(V), "'a\\\\'.").
+	test(univ_operator, true(V == [t("X"),t("=.."),t("Y"),p(0'.)])) :-
+		phrase(lex(V), "X=..Y.").
+	test(decimal_and_terminator, true(V == [t("12.34"),p(0'.),w(" "),t("56"),p(0'.)])) :-
+		phrase(lex(V), "12.34. 56.").
 
 	% Mixed
 	test(fpl_m_01, true(V == [t("X"),w(" "),t("="),w(" "),t("'a'"),p(0'.)])) :-

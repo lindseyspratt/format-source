@@ -8,6 +8,36 @@
 	:- uses(fpu_output_position, [clear_output_position/0, current_column/1, fp_write/2, fp_writenl/2, fp_nl/1, fp_tab/2, pos/1]).
 	:- uses(fpu_node_evaluation, [read_op/3, read_operator_class/3, retract_read_info/0]).
 
+	test(wrap_for_signals, variant(Clauses, Expected)) :-
+		Source = '\'$wrap_for_signals\'(true, true) :- !.\n\'$wrap_for_signals\'(G, call_thread_signal_atomic(G)).\n',
+		Expected = [('$wrap_for_signals'(true, true) :- !), '$wrap_for_signals'(G, call_thread_signal_atomic(G))],
+		formatted(Source, _, Clauses).
+
+	test(nested_delimiters, true(Clauses == [f(g(x)), p([h([a])], {k(b)}, (c, d))])) :-
+		formatted('f(g(x)).\np([h([a])], {k(b)}, (c, d)).\n', _, Clauses).
+
+	test(postfix_after_nested_call, true(Parts == [!, f(g(x))])) :-
+		formatted('f(g(x)) !.\n', _, [Term]),
+		Term =.. Parts.
+
+	test(prefix_operator_as_functor, variant(Clauses, [(eval(X) :- print(X))])) :-
+		formatted('eval(X) :- print(X).\n', _, Clauses).
+
+	test(univ_with_dot_atom, variant(Clauses, [(key(X, T) :- X =.. ['.'|T])])) :-
+		formatted('key(X, T) :- X =.. [(.)|T].\n', _, Clauses).
+
+	test(decimal_in_expression, variant(Clauses, [(nonzero(X) :- X =\= 0.0)])) :-
+		formatted('nonzero(X) :- X =\\= 0.0.\n', _, Clauses).
+
+	test(prefix_at_body_indent, variant(Clauses, [(time(G) :- \+ callable(G))])) :-
+		formatted('time(G) :- \\+ callable(G).\n', _, Clauses).
+
+	test(functor_past_margin, true(Clauses == [Expected])) :-
+		Name = long_functor_name_that_ends_beyond_the_right_margin_of_seventy_columns,
+		Expected =.. [Name, a],
+		atom_concat(Name, '(a).\n', Source),
+		formatted(Source, _, Clauses).
+
 	test(leading_comment, true(Clauses == [(bar :- baz), (bar :- quux)])) :-
 		formatted('% comment\nbar :-\nbaz.\nbar :- quux.\n', Text, Clauses),
 		sub_atom(Text, _, _, _, 'comment').

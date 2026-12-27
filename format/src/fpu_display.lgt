@@ -117,6 +117,10 @@
 				adjusted_pos(Col, 1, Ncol2),
 				Ct ^^ display(Ncol2),
 				Ncol3 is Col + ClassIndent,
+				% pos/1 adds no space at an exact fit. Keep the next
+				% token separate from the neck (e.g. :- followed by \+).
+				current_column(Next),
+				(Next =:= Ncol3 -> fp_nl; true),
 				pos(Ncol3),
 				Cr ^^ display(Ncol3),
 				T ^^ display(Ncol3)
@@ -178,7 +182,10 @@
 	/*------------------------------------------------------------------*/
 
 	tst_display(Col, T, C) :-
-		tst_display1(Col, Ln1, Ncol1),
+		% A functor and its opening parenthesis must stay adjacent.
+		current_line(Ln1),
+		fp_write('('),
+		adjusted_pos(Col, Ncol1),
 		T ^^ display(Ncol1),
 		adjusted_pos(Col, Ncol2),
 		C ^^ display(Ncol2),
@@ -188,16 +195,6 @@
 		;	pos(Col)
 		),
 		fp_write(')').
-
-
-
-	/*------------------------------------------------------------------*/
-
-	tst_display1(Col, Ln1, Ncol1) :-
-		pos(Col),
-		current_line(Ln1),
-		fp_write('('),
-		current_column(Ncol1).
 
 :- end_object.
 

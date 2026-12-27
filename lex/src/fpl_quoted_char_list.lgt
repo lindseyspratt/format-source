@@ -34,6 +34,10 @@
 		argnames is ['Quote', 'Codes']
 	]).
 
+	quoted_char_list(Quote, [0'\\, Code|OtherCodes]) -->
+		[0'\\, Code],
+		!,
+		quoted_char_list(Quote, OtherCodes).
 	quoted_char_list(Quote, [Quote, Quote|OtherCodes]) -->
 		[Quote],
 		[Quote],

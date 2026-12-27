@@ -41,7 +41,8 @@
 	/*------------------------------------------------------------------*/
 
 	op(Context, Prec, Associativity) ::=
-		op_token( [], Ocs),
+		op_token1(Cs),
+		op_token(Cs, Ocs),
 		{	atom_codes(Op, Ocs),
 			known_op(Prec, Associativity, Op, Context),
 			(	Ocs == ":-"
@@ -74,11 +75,11 @@
 
 	/*------------------------------------------------------------------*/
 
-	op_token1(Ncs) ::=
+	% XVMPL also reports grouping delimiters as operators. Leave them
+	% for the grammar rule that opened the group.
+	op_token1([C]) ::=
 		[p(C)],
-		{Ncs =  [C],
-		 [C] \= "." },
-		!.
+		{[C] == ","; [C] == "|"}.
 
 	op_token1(Ncs) ::=
 		[t(Ncs)].

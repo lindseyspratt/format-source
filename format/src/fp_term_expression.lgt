@@ -41,7 +41,7 @@
 
 	:- uses(fp_comments, [commentsDCTG/3]).
 	:- uses(fp_trailing_comment, [trailing_commentDCTG/3]).
-	:- uses(fp_named_characters, [commaDCTG/3, vertbarDCTG/3, lparenDCTG/3, rparenDCTG/3, lbraceDCTG/3, rbraceDCTG/3, lbracketDCTG/3, rbracketDCTG/3]).
+	:- uses(fp_named_characters, [commaDCTG/3, vertbarDCTG/3, periodDCTG/3, lparenDCTG/3, rparenDCTG/3, lbraceDCTG/3, rbraceDCTG/3, lbracketDCTG/3, rbracketDCTG/3]).
 	:- uses(fpu_output_position, [pos/1, adjusted_pos/2, adjusted_pos/3, current_line/1, current_column/1, fp_write/1]).
 	:- uses(fpu_display, [display_element_list/6, display_infix_term/6, tst_display/3]).
 	:- uses(fpu_fit, [fit/5]).
@@ -135,6 +135,7 @@
 				Comp1 = ('>=')
 			)
 		},
+		prefix_operand,
 		comments ^^ C,
 		term_expression(Context, Prec1, Comp1) ^^ T,
 		{Op ^^ len(Lop),
@@ -154,6 +155,11 @@
 		),
 		(args( [T])).
 
+	% An immediately adjacent opening parenthesis starts a functor's
+	% argument list, even when the name is also a prefix operator.
+	(prefix_operand, [Token]) ::=
+		[Token],
+		{Token \== p(0'()}.
 
 
 	/*------------------------------------------------------------------*/
@@ -217,6 +223,19 @@
 	   an operator (directly): parenthesized term expression, curly-bracketed
 	   term expression, list, and structure (including 0-arity).
 	   */  
+	% A parenthesized period denotes the dot atom in XVMPL.
+	simple_term(_) ::=
+		lparen,
+		period,
+		rparen
+	 <:> (display(C) ::-
+			pos(C),
+			fp_write('(.)')
+		),
+		(len(3)),
+		(functor('.')),
+		(args([])).
+
 	simple_term(Context) ::=
 		lparen,
 		!,
