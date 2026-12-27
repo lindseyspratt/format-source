@@ -58,6 +58,7 @@
 			fp_write(Spelling)
 		),
 		(len(Len)),
+		(spelling(Spelling)),
 		(functor(Functor)).
 
 

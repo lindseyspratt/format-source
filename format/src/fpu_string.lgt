@@ -41,6 +41,13 @@
 		argnames is ['Spelling', 'Atom']
 	]).
 
+	:- public(literal_value/2).
+	:- mode(literal_value(+atom, -term), zero_or_one).
+	:- info(literal_value/2, [
+		comment is 'Read the Prolog value of a single source token.',
+		argnames is ['Spelling', 'Value']
+	]).
+
 	:- public(left_trim/3).
 	:- mode(left_trim(+list, +list, -list), one).
 	:- info(left_trim/3, [
@@ -75,9 +82,12 @@
 		).
 
 	atom_literal(Spelling, Atom) :-
-		catch(read_term_from_atom(Spelling, Value), error(syntax_error(_), _), fail),
+		literal_value(Spelling, Value),
 		atom(Value),
 		Atom = Value.
+
+	literal_value(Spelling, Value) :-
+		catch(read_term_from_atom(Spelling, Value), error(syntax_error(_), _), fail).
 
 	trim([], _, []).
 	trim([C0 | Cs0], TrimCs, Cs1) :-

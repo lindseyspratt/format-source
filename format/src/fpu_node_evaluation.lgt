@@ -89,8 +89,8 @@
 	:- private(read_operator_class_/3).
 	:- dynamic(read_operator_class_/3).
 
-	:- uses(list, [memberchk/2]).
-	:- uses(fpu_string, [source_atom/2, atom_literal/2]).
+	:- uses(list, [member/2, memberchk/2]).
+	:- uses(fpu_string, [source_atom/2, literal_value/2]).
 
 	%------------------------------------------------------------------
 
@@ -114,64 +114,106 @@
 	/*------------------------------------------------------------------*/
 
 	eval_conj(Conj) :-
+		eval_conj(Conj, [], _).
+
+	eval_conj(Conj, Bindings0, Bindings) :-
 		Conj ^^ args(Args),
 		(	Args =  [First, Second]
-		->	eval_goal(First),
-			eval_goal(Second)
+		->	eval_goal(First, Bindings0, Bindings1),
+			eval_goal(Second, Bindings1, Bindings)
 		;	[Goal] = Args,
-			eval_goal(Goal)
+			eval_goal(Goal, Bindings0, Bindings)
 		).
 
 
 	/*------------------------------------------------------------------*/
 
 	eval_goal(Goal) :-
+		eval_goal(Goal, [], _).
+
+	% Carry simple literal bindings only within this directive. Never
+	% execute source goals to discover operator names.
+	eval_goal(Goal, Bindings0, Bindings) :-
 		Goal ^^ functor(Spelling),
 		source_atom(Spelling, Functor),
-		% Only these name/arity pairs are formatter declarations.
 		(	Functor == (','), Goal ^^ args([_, _])
-		->	eval_conj(Goal)
+		->	eval_conj(Goal, Bindings0, Bindings)
+		;	Functor == (=), Goal ^^ args([Left, Right]),
+			(	literal_binding(Left, Right, Bindings0, Binding)
+			;	literal_binding(Right, Left, Bindings0, Binding)
+			)
+		->	Bindings = [Binding|Bindings0]
 		;	Functor == op, Goal ^^ args([_, _, _])
-		->	eval_op(Goal)
+		->	Bindings = Bindings0,
+			eval_op(Goal, Bindings)
 		;	Functor == opclass, Goal ^^ args([_, _, _])
-		->	eval_opclass(Goal)
-		;	true
+		->	Bindings = Bindings0,
+			eval_opclass(Goal, Bindings)
+		;	Bindings = Bindings0
 		).
+
+	literal_binding(Variable, Term, Bindings, Name-Value) :-
+		Variable ^^ args([]),
+		Variable ^^ functor(Name),
+		Name \== '_',
+		literal_value(Name, Var),
+		var(Var),
+		directive_value(Term, Bindings, Value),
+		ground(Value).
+
+	% Decode arguments as data so quoted functors, canonical list cells
+	% and compound class names keep their argument structure.
+	directive_value(Node, Bindings, Value) :-
+		Node ^^ functor(Spelling),
+		(	Node ^^ args([First|Rest])
+		->	source_atom(Spelling, Functor),
+			directive_values([First|Rest], Bindings, Args),
+			Value =.. [Functor|Args]
+		;	compound(Spelling)
+		->	% The comment directive grammar already builds disjunction(N).
+			Value = Spelling
+		;	literal_value(Spelling, Literal),
+			(	var(Literal), memberchk(Spelling-Bound, Bindings)
+			->	Value = Bound
+			;	Value = Literal
+			)
+		).
+
+	directive_values([], _, []).
+	directive_values([Node|Nodes], Bindings, [Value|Values]) :-
+		directive_value(Node, Bindings, Value),
+		directive_values(Nodes, Bindings, Values).
 
 
 	/*------------------------------------------------------------------*/
 
 	eval_op(OpGoal) :-
-		OpGoal ^^ args( [PrecNode, AssocNode, OpNode]),
-		% The token tree stores even numeric literals as atoms.
-		PrecNode ^^ functor(Literal),
-		atom_codes(Literal, Codes),
-		catch(number_codes(Prec, Codes), error(syntax_error(_), _), fail),
+		eval_op(OpGoal, []).
+
+	eval_op(OpGoal, Bindings) :-
+		OpGoal ^^ args(Args),
+		directive_values(Args, Bindings, [Prec, Assoc, Names]),
 		integer(Prec),
 		Prec >= 0, Prec =< 1200,
-		atom_argument(AssocNode, Assoc),
+		atom(Assoc),
 		memberchk(Assoc, [fx, fy, xf, yf, xfx, xfy, yfx]),
-		% Validate the whole list before recording any of its names.
-		(	operator_list(OpNode, Names)
-		->	true
-		;	atom_argument(OpNode, Name),
-			Names = [Name]
-		),
-		forall(list::member(Op, Names), record_read_op(Prec, Assoc, Op)).
+		(	atom(Names), Names \== []
+		->	record_read_op(Prec, Assoc, Names)
+		;	valid_operator_names(Names),
+			% No partial registration when a name depends on a runtime goal.
+			(	ground(Names)
+			->	forall(member(Name, Names), record_read_op(Prec, Assoc, Name))
+			;	true
+			)
+		).
 
-	operator_list(Node, []) :-
-		Node ^^ functor('[]'),
+	valid_operator_names(Names) :-
+		var(Names),
 		!.
-	operator_list(Node, [Name|Names]) :-
-		Node ^^ functor('.'),
-		Node ^^ args([Head, Tail]),
-		atom_argument(Head, Name),
-		operator_list(Tail, Names).
-
-	atom_argument(Node, Name) :-
-		\+ (Node ^^ args([_|_])),
-		Node ^^ functor(Spelling),
-		atom_literal(Spelling, Name).
+	valid_operator_names([]).
+	valid_operator_names([Name|Names]) :-
+		(var(Name); atom(Name)),
+		valid_operator_names(Names).
 
 
 	/*------------------------------------------------------------------*/
@@ -190,15 +232,15 @@
 	/*------------------------------------------------------------------*/
 
 	eval_opclass(OpclassGoal) :-
-		OpclassGoal ^^ args( [OpNode, ContextNode, ClassNode]),
-		atom_argument(OpNode, Op),
-		ClassNode ^^ functor(ClassName),
-		(	atom(ClassName)
-		->	source_atom(ClassName, Class)
-		;	Class = ClassName
-		),
+		eval_opclass(OpclassGoal, []).
+
+	eval_opclass(OpclassGoal, Bindings) :-
+		OpclassGoal ^^ args(Args),
+		directive_values(Args, Bindings, [Op, Context, Class]),
+		atom(Op),
+		atom(Context),
+		ground(Class),
 		memberchk(Class, [neck, conjunction, disjunction(1), disjunction(2), dependent_clause, general]),
-		atom_argument(ContextNode, Context),
 		record_read_operator_class(Op, Context, Class).
 
 

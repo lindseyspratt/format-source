@@ -127,8 +127,9 @@
 			;	(	Class == conjunction
 				;	Class == disjunction(2)
 				)
-			->	% A word operator must stay separate from its left operand.
-				(Opf == (',') -> Gap = 0; Gap = 1),
+			->	% Only a bare comma can touch the left operand. Adjacent
+				% single quotes would merge two quoted atoms.
+				(Op ^^ spelling(',') -> Gap = 0; Gap = 1),
 				adjusted_pos(Col, Gap, Ncol1),
 				Op ^^ display(Ncol1),
 				adjusted_pos(Col, 1, Ncol2),

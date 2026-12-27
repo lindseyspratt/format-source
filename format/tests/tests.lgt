@@ -4,6 +4,7 @@
 	extends(lgtunit)).
 
 	:- uses(timeout, [call_with_timeout/2]).
+	:- uses(user, [op/3 as reader_op/3]).
 	:- uses(fp_lex, [lex//1]).
 	:- uses(fpu_output_position, [clear_output_position/0, current_column/1, fp_write/2, fp_writenl/2, fp_nl/1, fp_tab/2, pos/1]).
 	:- uses(fpu_node_evaluation, [read_op/3, read_operator_class/3, retract_read_info/0]).
@@ -191,18 +192,50 @@
 		\+ read_op(_, _, _),
 		\+ read_operator_class(_, _, _).
 
-	test(quoted_operator_declaration, true, [cleanup(retract_read_info)]) :-
+	test(quoted_comma_after_quoted_atom, variant(Before, After)) :-
+		round_trip('p :- \'abc\' \',\' \'def\'.\n', Before, After).
+
+	test(escaped_comma_after_quoted_atom, variant(Before, After)) :-
+		round_trip('p :- \'abc\' \'\\x2c\\\' /* note */ \'def\'.\n', Before, After).
+
+	test(quoted_operator_declaration, variant(Before, After), [cleanup(retract_read_info)]) :-
 		Source = '\':-\'(\'op\'(500,\'xfy\',\'foo\')).\na foo b.\nc \'foo\' d.\n',
-		in_test_directory(format_file(Source, Text)),
-		read_op(500, xfy, foo),
+		operator_round_trip(Source, Text, Before, After),
 		sub_atom(Text, _, _, _, 'a foo b.'),
 		sub_atom(Text, _, _, _, 'c \'foo\' d.').
 
-	test(escaped_operator_name, true, [cleanup(retract_read_info)]) :-
-		in_test_directory(format_file(':-(op(500,xfy,\'\\x66\\oo\')).\na foo b.\n', Text)),
-		read_op(500, xfy, foo),
+	test(escaped_operator_name, variant(Before, After), [cleanup(retract_read_info)]) :-
+		operator_round_trip(':-(op(500,xfy,\'\\x66\\oo\')).\na foo b.\n', Text, Before, After),
 		sub_atom(Text, _, _, _, '\'\\x66\\oo\''),
 		sub_atom(Text, _, _, _, 'a foo b.').
+
+	test(bound_operator_name, variant(Before, After), [cleanup(retract_read_info)]) :-
+		operator_round_trip(':- Op = foo, op(500, xfy, Op).\na foo b.\n', _, Before, After),
+		\+ read_op(_, _, 'Op').
+
+	test(bound_operator_list, variant(Before, After), [cleanup(retract_read_info)]) :-
+		round_trip(':- [foo,bar] = Ops, op(500,xfy,Ops).\n', Before, After),
+		read_op(500, xfy, foo),
+		read_op(500, xfy, bar).
+
+	test(runtime_operator_name, variant(Before, After), [cleanup(retract_read_info)]) :-
+		round_trip(':- member(Op,[foo,bar]), op(500,xfy,Op).\n', Before, After),
+		\+ read_op(_, _, _).
+
+	test(runtime_operator_list, variant(Before, After), [cleanup(retract_read_info)]) :-
+		round_trip(':- get_name(Op), op(500,xfy,[foo,Op]).\n', Before, After),
+		\+ read_op(_, _, _).
+
+	test(operator_binding_scope, variant(Before, After), [cleanup(retract_read_info)]) :-
+		round_trip(':- Op = foo, true.\n:- op(500,xfy,Op).\n', Before, After),
+		\+ read_op(_, _, _).
+
+	test(canonical_operator_list, variant(Before, After), [cleanup(retract_read_info)]) :-
+		operator_round_trip(':-(op(500,xfy,\'.\'(foo,[]))).\na foo b.\n', _, Before, After),
+		\+ read_op(_, _, '.').
+
+	test(quoted_empty_list_tail, variant(Before, After), [cleanup(retract_read_info)]) :-
+		operator_round_trip(':- op(500,xfy,[foo|\'[]\']).\na foo b.\n', _, Before, After).
 
 	test(operator_name_list, true(Names == [foo, bar, '~>']), [cleanup(retract_read_info)]) :-
 		Source = ':-(op(500,xfy,[foo,bar,\'~>\'])).\na foo b bar c ~> d.\n',
@@ -222,9 +255,27 @@
 		in_test_directory(\+ format_file(':- op(500,xfy,[foo,12]).\n', _)),
 		\+ read_op(_, _, _).
 
+	test(invalid_list_with_variable, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(\+ format_file(':- op(500,xfy,[foo,12,Op]).\n', _)),
+		\+ read_op(_, _, _).
+
 	test(quoted_operator_class, true, [cleanup(retract_read_info)]) :-
 		in_test_directory(format_file(':-(opclass(\'foo\',\'clause\',\'conjunction\')).\n', _)),
 		read_operator_class(foo, clause, conjunction).
+
+	test(disjunction_operator_classes, variant(Before, After), [cleanup(retract_read_info)]) :-
+		Source = ':- opclass(foo,clause,disjunction(1)).\n:- opclass(bar,clause,\'disjunction\'(2)).\n',
+		round_trip(Source, Before, After),
+		read_operator_class(foo, clause, disjunction(1)),
+		read_operator_class(bar, clause, disjunction(2)).
+
+	test(compound_conjunction_class, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(\+ format_file(':- opclass(foo,clause,\'conjunction\'(oops)).\n', _)),
+		\+ read_operator_class(_, _, _).
+
+	test(invalid_disjunction_variant, true, [cleanup(retract_read_info)]) :-
+		in_test_directory(\+ format_file(':- opclass(foo,clause,disjunction(3)).\n', _)),
+		\+ read_operator_class(_, _, _).
 
 	test(word_operator_as_conjunction, true, [cleanup(retract_read_info)]) :-
 		Source = '% $fmt:op(500,xfy,foo)$\n% $fmt:opclass(foo,clause,conjunction)$\na foo b.\n',
@@ -336,12 +387,26 @@
 			atom_codes(Expected, Codes)
 		)).
 
-	round_trip(Source, Before, After) :-
+	% Install the test operator only for read-back. Formatting must
+	% discover it from the input without help from the backend.
+	operator_round_trip(Source, Text, Before, After) :-
 		in_test_directory((
-			format_file(Source, _),
-			reader::file_to_terms('input.pl', Before),
-			reader::file_to_terms('output.pl', After)
+			\+ {current_op(_, _, foo)},
+			format_file(Source, Text),
+			read_op(500, xfy, foo),
+			setup_call_cleanup(
+				reader_op(500, xfy, foo),
+				read_both_files(Before, After),
+				reader_op(0, xfy, foo)
+			)
 		)).
+
+	round_trip(Source, Before, After) :-
+		in_test_directory((format_file(Source, _), read_both_files(Before, After))).
+
+	read_both_files(Before, After) :-
+		reader::file_to_terms('input.pl', Before),
+		reader::file_to_terms('output.pl', After).
 
 	formatted(Source, Text, Clauses) :-
 		in_test_directory((
